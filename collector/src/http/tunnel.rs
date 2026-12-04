@@ -56,7 +56,7 @@ impl TlsRoots {
         Ok(Self(Arc::new(store)))
     }
 
-    /// 何も信頼しない（TLS に到達しないテスト用）。
+    /// 何も信頼しない（ローカル DB と、TLS に到達しないテスト用）。
     pub fn empty() -> Self {
         Self(Arc::new(RootCertStore::empty()))
     }

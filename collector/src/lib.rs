@@ -28,7 +28,11 @@ pub async fn run(cli: cli::Cli) -> Result<()> {
         "[morning-collector] proxy: {}",
         http::describe_proxy(config.proxy.as_ref())
     );
-    let tls_roots = http::tunnel::TlsRoots::native()?;
+    // Turso 用。ローカル DB では TLS を使わないため OS の証明書ストアを読まない。
+    let tls_roots = match config.database {
+        config::DatabaseTarget::Remote { .. } => http::tunnel::TlsRoots::native()?,
+        config::DatabaseTarget::Local { .. } => http::tunnel::TlsRoots::empty(),
+    };
     let today = cli::today_in(config.timezone, chrono::Utc::now());
     let range = cli.date_range(today)?;
 
