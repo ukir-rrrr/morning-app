@@ -22,6 +22,17 @@ async fn main() -> ExitCode {
         Ok(()) => ExitCode::from(EXIT_OK),
         Err(err) => {
             eprintln!("[morning-collector] error: {err}");
+            // reqwest の送信エラーは根本原因（TLS・プロキシ・DNS など）が source 側にしか出ない。
+            let mut last = err.to_string();
+            let mut source = std::error::Error::source(&err);
+            while let Some(cause) = source {
+                let message = cause.to_string();
+                if !last.ends_with(&message) {
+                    eprintln!("[morning-collector]   caused by: {message}");
+                }
+                last = message;
+                source = cause.source();
+            }
             ExitCode::from(err.exit_code())
         }
     }
