@@ -27,6 +27,10 @@ impl DateRange {
     pub fn end_exclusive(&self) -> NaiveDate {
         self.end + Days::new(1)
     }
+
+    pub fn contains(&self, date: NaiveDate) -> bool {
+        self.start <= date && date <= self.end
+    }
 }
 
 impl Cli {
@@ -71,6 +75,8 @@ mod tests {
         assert_eq!(r.start, d("2026-11-22"));
         assert_eq!(r.end, d("2026-11-24"));
         assert_eq!(r.end_exclusive(), d("2026-11-25"));
+        assert!(r.contains(d("2026-11-22")) && r.contains(d("2026-11-24")));
+        assert!(!r.contains(d("2026-11-21")) && !r.contains(d("2026-11-25")));
     }
 
     #[test]

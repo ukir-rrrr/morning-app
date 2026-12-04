@@ -1,6 +1,7 @@
 //! 数値が JSON 文字列で返るフィールド（proto3 JSON の int64 など）を受けるためのデシリアライザ。
 //!
-//! `"217"` / `217` / `217.0` / `null` のいずれも受け付ける。空文字は `None` として扱う。
+//! `"217"` / `217` / `217.0` / `"217.0"` / `null` のいずれも受け付ける。空文字は `None` として扱う。
+//! 小数部のある値を整数として、`"NaN"` / `"inf"` などの非有限値を数値として受けることはない。
 
 use serde::{de, Deserialize, Deserializer};
 
@@ -12,37 +13,54 @@ enum NumOrStr {
     Str(String),
 }
 
+/// 整数値として表せる f64 を i64 に変換する（小数部あり・範囲外・非有限は不可）。
+fn f64_to_i64(v: f64) -> Option<i64> {
+    // i64::MAX as f64 は 2^63 なので、上端は未満で比較する。
+    (v.is_finite() && v.fract() == 0.0 && v >= i64::MIN as f64 && v < i64::MAX as f64)
+        .then_some(v as i64)
+}
+
 impl NumOrStr {
     fn into_i64<E: de::Error>(self) -> Result<Option<i64>, E> {
         match self {
             Self::Int(v) => Ok(Some(v)),
-            Self::Float(v) if v.fract() == 0.0 && v.is_finite() => Ok(Some(v as i64)),
-            Self::Float(v) => Err(E::custom(format!("expected integer, got {v}"))),
+            Self::Float(v) => f64_to_i64(v)
+                .map(Some)
+                .ok_or_else(|| E::custom(format!("expected integer, got {v}"))),
             Self::Str(s) => {
                 let s = s.trim();
                 if s.is_empty() {
                     return Ok(None);
                 }
-                s.parse::<i64>()
+                if let Ok(v) = s.parse::<i64>() {
+                    return Ok(Some(v));
+                }
+                s.parse::<f64>()
+                    .ok()
+                    .and_then(f64_to_i64)
                     .map(Some)
-                    .map_err(|e| E::custom(format!("invalid integer string {s:?}: {e}")))
+                    .ok_or_else(|| E::custom(format!("invalid integer string {s:?}")))
             }
         }
     }
 
     fn into_f64<E: de::Error>(self) -> Result<Option<f64>, E> {
-        match self {
-            Self::Int(v) => Ok(Some(v as f64)),
-            Self::Float(v) => Ok(Some(v)),
+        let v = match self {
+            Self::Int(v) => v as f64,
+            Self::Float(v) => v,
             Self::Str(s) => {
                 let s = s.trim();
                 if s.is_empty() {
                     return Ok(None);
                 }
                 s.parse::<f64>()
-                    .map(Some)
-                    .map_err(|e| E::custom(format!("invalid number string {s:?}: {e}")))
+                    .map_err(|e| E::custom(format!("invalid number string {s:?}: {e}")))?
             }
+        };
+        if v.is_finite() {
+            Ok(Some(v))
+        } else {
+            Err(E::custom(format!("expected finite number, got {v}")))
         }
     }
 }
@@ -97,5 +115,10 @@ mod tests {
     fn rejects_garbage() {
         assert!(serde_json::from_str::<T>(r#"{"i":"abc"}"#).is_err());
         assert!(serde_json::from_str::<T>(r#"{"i":1.5}"#).is_err());
+        assert!(serde_json::from_str::<T>(r#"{"i":"1.5"}"#).is_err());
+        assert!(serde_json::from_str::<T>(r#"{"i":1e19}"#).is_err());
+        assert!(serde_json::from_str::<T>(r#"{"f":"NaN"}"#).is_err());
+        assert!(serde_json::from_str::<T>(r#"{"f":"inf"}"#).is_err());
+        assert!(serde_json::from_str::<T>(r#"{"f":true}"#).is_err());
     }
 }

@@ -17,17 +17,23 @@ pub async fn run(cli: cli::Cli) -> Result<()> {
     let range = cli.date_range(today)?;
     let config = config::Config::from_env()?;
 
+    // 認証失効（終了コード 2）を DB 接続より先に検出する。
+    let auth = auth::Authenticator::new(config.google_credentials()?)?;
+    auth.access_token().await?;
+
     let writer = db::Writer::connect(&config.database).await?;
     writer.migrate().await?;
 
-    let credentials = config.google_credentials()?;
-    let token = auth::obtain_access_token(credentials).await?;
-
     let client = health::HealthClient::new(health::DEFAULT_BASE_URL)?;
-    let summary = collect::collect(&client, &token, &writer, &range).await?;
+    let summary = collect::collect(&client, &auth, &writer, &range).await?;
     eprintln!(
-        "[morning-collector] done {}..={}: sleep={} exercises={} daily={}",
-        range.start, range.end, summary.sleep_sessions, summary.exercises, summary.daily_metrics
+        "[morning-collector] done {}..={}: sleep={} exercises={} daily={} skipped={}",
+        range.start,
+        range.end,
+        summary.sleep_sessions,
+        summary.exercises,
+        summary.daily_metrics,
+        summary.skipped
     );
     Ok(())
 }
