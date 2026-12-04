@@ -70,8 +70,14 @@ impl ProxyConfig {
     }
 
     fn to_reqwest(&self) -> Result<reqwest::Proxy> {
-        let proxy = reqwest::Proxy::all(self.url.expose())
-            .map_err(|_| Error::Config(format!("{} is not a valid proxy URL", self.source)))?;
+        let invalid = || Error::Config(format!("{} is not a valid proxy URL", self.source));
+        // reqwest は http/https 以外のスキームも受理するが、接続時には黙って無視して直接接続する。
+        if let Some((scheme, _)) = self.url.expose().split_once("://") {
+            if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+                return Err(invalid());
+            }
+        }
+        let proxy = reqwest::Proxy::all(self.url.expose()).map_err(|_| invalid())?;
         Ok(proxy.no_proxy(
             self.no_proxy
                 .as_deref()
@@ -182,10 +188,23 @@ mod tests {
 
     #[test]
     fn invalid_proxy_url_is_a_config_error_without_the_url() {
-        let err = proxy(&[("HTTPS_PROXY", "http://user:p4ss@[bad")]).unwrap_err();
-        assert_eq!(err.exit_code(), crate::EXIT_FAILURE);
-        let msg = err.to_string();
-        assert!(msg.contains("HTTPS_PROXY"), "{msg}");
-        assert!(!msg.contains("p4ss"), "{msg}");
+        for url in [
+            "http://user:p4ss@[bad",
+            "ftp://user:p4ss@proxy.internal:21",
+            "socks5://user:p4ss@proxy.internal:1080",
+        ] {
+            let err = proxy(&[("HTTPS_PROXY", url)]).unwrap_err();
+            assert_eq!(err.exit_code(), crate::EXIT_FAILURE);
+            let msg = err.to_string();
+            assert!(msg.contains("HTTPS_PROXY"), "{msg}");
+            assert!(!msg.contains("p4ss"), "{msg}");
+        }
+        for url in [
+            "https://proxy.internal:3128",
+            "HTTP://proxy.internal:3128",
+            "proxy.internal:3128",
+        ] {
+            assert!(proxy(&[("HTTPS_PROXY", url)]).unwrap().is_some(), "{url}");
+        }
     }
 }
