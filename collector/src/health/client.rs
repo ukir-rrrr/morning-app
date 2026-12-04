@@ -1,7 +1,6 @@
-use std::time::Duration;
-
 use crate::auth::{AccessToken, Authenticator};
 use crate::error::AuthError;
+use crate::http::ProxyConfig;
 use crate::{Error, Result};
 
 use super::models::ListDataPointsResponse;
@@ -27,11 +26,8 @@ pub struct HealthClient {
 }
 
 impl HealthClient {
-    pub fn new(base_url: impl Into<String>) -> Result<Self> {
-        let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(30))
-            .user_agent(concat!("morning-collector/", env!("CARGO_PKG_VERSION")))
-            .build()?;
+    pub fn new(base_url: impl Into<String>, proxy: Option<&ProxyConfig>) -> Result<Self> {
+        let http = crate::http::client(proxy)?;
         Ok(Self {
             http,
             base_url: base_url.into().trim_end_matches('/').to_string(),

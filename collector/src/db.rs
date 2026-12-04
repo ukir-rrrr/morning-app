@@ -3,6 +3,8 @@
 use libsql::{params, Builder, Connection, Database};
 
 use crate::config::DatabaseTarget;
+use crate::http::tunnel::{self, TlsRoots};
+use crate::http::ProxyConfig;
 use crate::Result;
 
 const SCHEMA: &str = "
@@ -162,12 +164,30 @@ pub struct Writer {
 }
 
 impl Writer {
-    pub async fn connect(target: &DatabaseTarget) -> Result<Self> {
+    /// リモート接続は `proxy` があれば CONNECT トンネル経由、なければ直接接続し、TLS は `roots` で検証する。
+    /// ローカルファイルにはどちらも影響しない。
+    pub async fn connect(
+        target: &DatabaseTarget,
+        proxy: Option<&ProxyConfig>,
+        roots: &TlsRoots,
+    ) -> Result<Self> {
         let db = match target {
             DatabaseTarget::Remote { url, auth_token } => {
-                Builder::new_remote(url.clone(), auth_token.expose().to_string())
-                    .build()
-                    .await?
+                let builder = Builder::new_remote(url.clone(), auth_token.expose().to_string());
+                match proxy {
+                    Some(proxy) => {
+                        builder
+                            .connector(tunnel::https_connector(proxy, roots)?)
+                            .build()
+                            .await?
+                    }
+                    None => {
+                        builder
+                            .connector(tunnel::direct_connector(roots))
+                            .build()
+                            .await?
+                    }
+                }
             }
             DatabaseTarget::Local { path } => Builder::new_local(path).build().await?,
         };

@@ -58,6 +58,21 @@ cargo build --release
 | `TURSO_DATABASE_URL` | ○ | 書き込み先。例: `libsql://<db>-<org>.turso.io`。ローカルファイル DB を使うときは `file:./morning-local.db` のように `file:<path>` で明示する。未設定なら設定エラー（終了コード 1）で、どこにも書き込まない。平文の `http://` / `ws://` は localhost 以外では拒否 |
 | `TURSO_AUTH_TOKEN` | リモート時 ○ | Turso の認証トークン |
 | `TZ` | – | 利用者タイムゾーン（IANA 名。例: `Asia/Tokyo`）。未設定なら `Asia/Tokyo`。IANA 名でない値（`JST-9` など）は設定エラー（終了コード 1） |
+| `HTTPS_PROXY` / `https_proxy` / `HTTP_PROXY` / `http_proxy` / `ALL_PROXY` / `all_proxy` | – | Google API（OAuth・Health API）と Turso（リモート時）向けの HTTP プロキシ。Turso へは `http://` のプロキシに HTTP CONNECT でトンネルを張る（ループバック宛ては常に直接接続。プロキシへの TCP 接続と CONNECT 応答の受信は 30 秒でタイムアウト）。リモートの Turso を使うときに `https://` のプロキシを指定すると、Turso 接続の前に設定エラー（終了コード 1）になる。この順で最初に見つかった値を使う。未設定なら直接接続。起動時に `proxy: enabled (from HTTPS_PROXY)` のように**変数名だけ**をログに出し、URL（認証情報を含みうる）は出さない。不正な URL は設定エラー（終了コード 1） |
+| `NO_PROXY` / `no_proxy` | – | プロキシを経由しないホスト（カンマ区切り） |
+
+### TLS 証明書の検証
+
+Google API と Turso の TLS は、組み込みの公開ルート（webpki-roots）に加えて **OS の証明書ストア**も信頼します（Turso は OS ストアのみ）。TLS を中継する出口プロキシの独自 CA が OS ストアにだけ入っている環境でも検証が通ります。OS ストア以外の CA を使うときは `SSL_CERT_FILE`（ファイル）/ `SSL_CERT_DIR`（ディレクトリ）で指定できます。
+
+証明書ストアは保存先がリモートの Turso のとき、起動時に1回読み込みます（`file:` のローカル DB では読みません）。指定したパスが存在しない・読めない、または有効なルート証明書が1つもない場合は設定エラー（終了コード 1）になります。エラーメッセージには原因の種類（例：`NotFound`）だけを出し、パスや証明書の内容はログに出しません。
+
+### 以前の実接続が失敗した原因
+
+プロキシ経由でしか外に出られない実行 VM で旧コレクタが失敗した原因は、次の2つでした。
+
+1. **Google API（reqwest）：TLS 中継プロキシの独自 CA による `UnknownIssuer`。** reqwest はプロキシ環境変数を読んでプロキシには届いていましたが、出口プロキシが TLS を中継し、OS ストアにだけある独自 CA で発行した証明書を提示していました。webpki-roots だけを信頼していた旧コレクタは `caused by: invalid peer certificate: UnknownIssuer` で失敗していました（curl は OS ストアを使うので成功）。→ OS の証明書ストアを信頼するようにして解消。
+2. **Turso（libsql）：プロキシ環境変数を読まない。** libsql のリモート接続は reqwest と違ってプロキシ環境変数を読まず、常に直接接続しようとするため、直接の外向き通信ができない VM からは Turso に届きませんでした。→ libsql にカスタムコネクタを渡し、プロキシに HTTP CONNECT でトンネルを張るようにして解消。
 
 ## 書き込み先テーブル
 

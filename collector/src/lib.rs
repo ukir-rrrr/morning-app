@@ -7,6 +7,7 @@ pub mod config;
 pub mod db;
 pub mod error;
 pub mod health;
+pub mod http;
 pub mod mapping;
 
 pub use error::{Error, Result, EXIT_AUTH_EXPIRED, EXIT_FAILURE, EXIT_OK};
@@ -23,17 +24,26 @@ pub async fn run(cli: cli::Cli) -> Result<()> {
             "TZ unset; default"
         }
     );
+    eprintln!(
+        "[morning-collector] proxy: {}",
+        http::describe_proxy(config.proxy.as_ref())
+    );
+    // Turso 用。ローカル DB では TLS を使わないため OS の証明書ストアを読まない。
+    let tls_roots = match config.database {
+        config::DatabaseTarget::Remote { .. } => http::tunnel::TlsRoots::native()?,
+        config::DatabaseTarget::Local { .. } => http::tunnel::TlsRoots::empty(),
+    };
     let today = cli::today_in(config.timezone, chrono::Utc::now());
     let range = cli.date_range(today)?;
 
     // 認証失効（終了コード 2）を DB 接続より先に検出する。
-    let auth = auth::Authenticator::new(config.google_credentials()?)?;
+    let auth = auth::Authenticator::new(config.google_credentials()?, config.proxy.as_ref())?;
     auth.access_token().await?;
 
-    let writer = db::Writer::connect(&config.database).await?;
+    let writer = db::Writer::connect(&config.database, config.proxy.as_ref(), &tls_roots).await?;
     writer.migrate().await?;
 
-    let client = health::HealthClient::new(health::DEFAULT_BASE_URL)?;
+    let client = health::HealthClient::new(health::DEFAULT_BASE_URL, config.proxy.as_ref())?;
     let summary = collect::collect(&client, &auth, &writer, &range, config.timezone).await?;
     eprintln!(
         "[morning-collector] done {}..={}: sleep={} exercises={} daily={} skipped={}",

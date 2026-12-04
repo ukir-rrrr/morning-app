@@ -23,7 +23,7 @@ fn spo2_point(day: u32) -> serde_json::Value {
 }
 
 fn client(server: &MockServer) -> HealthClient {
-    HealthClient::new(format!("{}/v4", server.uri())).unwrap()
+    HealthClient::new(format!("{}/v4", server.uri()), None).unwrap()
 }
 
 #[tokio::test]

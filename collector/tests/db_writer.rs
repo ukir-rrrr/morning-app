@@ -2,10 +2,11 @@
 
 use morning_collector::config::DatabaseTarget;
 use morning_collector::db::{DailyMetricsRow, ExerciseRow, SleepSessionRow, Writer};
+use morning_collector::http::tunnel::TlsRoots;
 
 async fn writer(dir: &tempfile::TempDir) -> Writer {
     let path = dir.path().join("test.db").to_string_lossy().into_owned();
-    let w = Writer::connect(&DatabaseTarget::Local { path })
+    let w = Writer::connect(&DatabaseTarget::Local { path }, None, &TlsRoots::empty())
         .await
         .unwrap();
     w.migrate().await.unwrap();
@@ -110,7 +111,7 @@ async fn exercise_upsert_is_idempotent() {
 async fn migrate_adds_new_columns_to_existing_tables() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("old.db").to_string_lossy().into_owned();
-    let w = Writer::connect(&DatabaseTarget::Local { path })
+    let w = Writer::connect(&DatabaseTarget::Local { path }, None, &TlsRoots::empty())
         .await
         .unwrap();
     w.connection()
