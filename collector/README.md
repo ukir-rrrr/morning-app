@@ -58,8 +58,14 @@ cargo build --release
 | `TURSO_DATABASE_URL` | ○ | 書き込み先。例: `libsql://<db>-<org>.turso.io`。ローカルファイル DB を使うときは `file:./morning-local.db` のように `file:<path>` で明示する。未設定なら設定エラー（終了コード 1）で、どこにも書き込まない。平文の `http://` / `ws://` は localhost 以外では拒否 |
 | `TURSO_AUTH_TOKEN` | リモート時 ○ | Turso の認証トークン |
 | `TZ` | – | 利用者タイムゾーン（IANA 名。例: `Asia/Tokyo`）。未設定なら `Asia/Tokyo`。IANA 名でない値（`JST-9` など）は設定エラー（終了コード 1） |
-| `HTTPS_PROXY` / `https_proxy` / `HTTP_PROXY` / `http_proxy` / `ALL_PROXY` / `all_proxy` | – | Google API（OAuth・Health API）向けの HTTP プロキシ。この順で最初に見つかった値を使う。未設定なら直接接続。起動時に `proxy: enabled (from HTTPS_PROXY)` のように**変数名だけ**をログに出し、URL（認証情報を含みうる）は出さない。不正な URL は設定エラー（終了コード 1） |
+| `HTTPS_PROXY` / `https_proxy` / `HTTP_PROXY` / `http_proxy` / `ALL_PROXY` / `all_proxy` | – | Google API（OAuth・Health API）と Turso（リモート時）向けの HTTP プロキシ。Turso へは `http://` のプロキシに HTTP CONNECT でトンネルを張る。この順で最初に見つかった値を使う。未設定なら直接接続。起動時に `proxy: enabled (from HTTPS_PROXY)` のように**変数名だけ**をログに出し、URL（認証情報を含みうる）は出さない。不正な URL は設定エラー（終了コード 1） |
 | `NO_PROXY` / `no_proxy` | – | プロキシを経由しないホスト（カンマ区切り） |
+
+### TLS 証明書の検証
+
+Google API と Turso の TLS は、組み込みの公開ルート（webpki-roots）に加えて **OS の証明書ストア**も信頼します（Turso は OS ストアのみ）。TLS を中継する出口プロキシの独自 CA が OS ストアにだけ入っている環境でも検証が通ります。OS ストア以外の CA を使うときは `SSL_CERT_FILE` で CA ファイルを指定できます。証明書の内容やパスはログに出しません。
+
+以前の実接続で発生した送信エラー（`caused by: invalid peer certificate: UnknownIssuer`）の原因はこれです。出口プロキシが TLS を中継し、OS ストアにだけある CA で発行した証明書を提示していました。curl は OS ストアを使うので成功し、webpki-roots だけを信頼していた旧コレクタは失敗していました。プロキシ環境変数は旧コレクタも読んでおり、原因ではありません。
 
 ## 書き込み先テーブル
 
