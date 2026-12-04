@@ -3,6 +3,7 @@
 use libsql::{params, Builder, Connection, Database};
 
 use crate::config::DatabaseTarget;
+use crate::http::{tunnel, ProxyConfig};
 use crate::Result;
 
 const SCHEMA: &str = "
@@ -162,12 +163,17 @@ pub struct Writer {
 }
 
 impl Writer {
-    pub async fn connect(target: &DatabaseTarget) -> Result<Self> {
+    /// `proxy` があればリモート接続を CONNECT トンネル経由にする（ローカルファイルには影響しない）。
+    pub async fn connect(target: &DatabaseTarget, proxy: Option<&ProxyConfig>) -> Result<Self> {
         let db = match target {
             DatabaseTarget::Remote { url, auth_token } => {
-                Builder::new_remote(url.clone(), auth_token.expose().to_string())
-                    .build()
-                    .await?
+                let builder = Builder::new_remote(url.clone(), auth_token.expose().to_string());
+                match proxy {
+                    Some(proxy) => builder.connector(tunnel::https_connector(proxy)?),
+                    None => builder,
+                }
+                .build()
+                .await?
             }
             DatabaseTarget::Local { path } => Builder::new_local(path).build().await?,
         };

@@ -8,6 +8,8 @@ use std::time::Duration;
 use crate::config::Secret;
 use crate::{Error, Result};
 
+pub mod tunnel;
+
 /// 優先順。先に見つかった空でない値を使う。`ALL_PROXY` は reqwest の既定動作との互換のため最後に見る。
 pub const PROXY_ENV_VARS: [&str; 6] = [
     "HTTPS_PROXY",

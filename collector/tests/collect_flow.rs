@@ -108,9 +108,12 @@ async fn collects_validates_filters_and_upserts() {
         .await;
 
     let dir = tempfile::tempdir().unwrap();
-    let writer = Writer::connect(&DatabaseTarget::Local {
-        path: dir.path().join("t.db").to_string_lossy().into_owned(),
-    })
+    let writer = Writer::connect(
+        &DatabaseTarget::Local {
+            path: dir.path().join("t.db").to_string_lossy().into_owned(),
+        },
+        None,
+    )
     .await
     .unwrap();
     writer.migrate().await.unwrap();
