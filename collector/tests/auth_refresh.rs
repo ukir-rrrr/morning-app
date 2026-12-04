@@ -134,7 +134,7 @@ async fn api_401_refreshes_once_and_retries() {
         .mount(&server)
         .await;
 
-    let client = HealthClient::new(format!("{}/v4", server.uri())).unwrap();
+    let client = HealthClient::new(format!("{}/v4", server.uri()), None).unwrap();
     let auth = common::authenticator(&server);
     let points = client
         .list_all_data_points(&auth, data_types::DAILY_HEART_RATE_VARIABILITY, None, None)
@@ -162,7 +162,7 @@ async fn api_401_then_invalid_grant_is_exit_code_2() {
         .mount(&server)
         .await;
 
-    let client = HealthClient::new(format!("{}/v4", server.uri())).unwrap();
+    let client = HealthClient::new(format!("{}/v4", server.uri()), None).unwrap();
     let err = client
         .list_all_data_points(
             &common::authenticator(&server),

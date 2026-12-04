@@ -17,7 +17,8 @@ pub fn credentials() -> GoogleCredentials {
 }
 
 pub fn authenticator(server: &MockServer) -> Authenticator {
-    Authenticator::with_endpoint(credentials(), format!("{}{TOKEN_PATH}", server.uri())).unwrap()
+    Authenticator::with_endpoint(credentials(), format!("{}{TOKEN_PATH}", server.uri()), None)
+        .unwrap()
 }
 
 pub fn token_ok(access_token: &str) -> ResponseTemplate {

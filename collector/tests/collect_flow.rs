@@ -115,7 +115,7 @@ async fn collects_validates_filters_and_upserts() {
     .unwrap();
     writer.migrate().await.unwrap();
 
-    let client = HealthClient::new(format!("{}/v4", server.uri())).unwrap();
+    let client = HealthClient::new(format!("{}/v4", server.uri()), None).unwrap();
     let auth = common::authenticator(&server);
     let range = DateRange {
         start: NaiveDate::from_ymd_opt(2026, 11, 22).unwrap(),

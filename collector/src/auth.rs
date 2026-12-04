@@ -11,6 +11,7 @@ use serde::Deserialize;
 
 use crate::config::GoogleCredentials;
 use crate::error::AuthError;
+use crate::http::ProxyConfig;
 use crate::Result;
 
 /// Google OAuth 2.0 のトークンエンドポイント。
@@ -83,19 +84,17 @@ impl fmt::Debug for Authenticator {
 }
 
 impl Authenticator {
-    pub fn new(credentials: GoogleCredentials) -> Result<Self> {
-        Self::with_endpoint(credentials, TOKEN_ENDPOINT)
+    pub fn new(credentials: GoogleCredentials, proxy: Option<&ProxyConfig>) -> Result<Self> {
+        Self::with_endpoint(credentials, TOKEN_ENDPOINT, proxy)
     }
 
     /// トークンエンドポイントを差し替える（テスト用）。
     pub fn with_endpoint(
         credentials: GoogleCredentials,
         endpoint: impl Into<String>,
+        proxy: Option<&ProxyConfig>,
     ) -> Result<Self> {
-        let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(30))
-            .user_agent(concat!("morning-collector/", env!("CARGO_PKG_VERSION")))
-            .build()?;
+        let http = crate::http::client(proxy)?;
         Ok(Self {
             http,
             endpoint: endpoint.into(),

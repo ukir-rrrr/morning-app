@@ -4,6 +4,7 @@ use std::fmt;
 
 use chrono_tz::Tz;
 
+use crate::http::ProxyConfig;
 use crate::{Error, Result};
 
 pub const ENV_GOOGLE_CLIENT_ID: &str = "GOOGLE_CLIENT_ID";
@@ -58,6 +59,8 @@ pub struct Config {
     pub timezone: Tz,
     /// `timezone` が `TZ` から来たか（false なら既定値）。
     pub timezone_from_env: bool,
+    /// `HTTPS_PROXY` などから読んだプロキシ。`None` なら直接接続。
+    pub proxy: Option<ProxyConfig>,
     google_client_id: Option<String>,
     google_client_secret: Option<Secret>,
     google_refresh_token: Option<Secret>,
@@ -129,6 +132,7 @@ impl Config {
             database,
             timezone,
             timezone_from_env: tz_var.is_some(),
+            proxy: ProxyConfig::from_lookup(&lookup)?,
             google_client_id: get(ENV_GOOGLE_CLIENT_ID),
             google_client_secret: get(ENV_GOOGLE_CLIENT_SECRET).map(Secret::new),
             google_refresh_token: get(ENV_GOOGLE_REFRESH_TOKEN).map(Secret::new),
