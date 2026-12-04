@@ -4,7 +4,8 @@
 
 use std::fmt;
 
-use chrono::{DateTime, Duration, FixedOffset, NaiveDate};
+use chrono::{DateTime, FixedOffset, NaiveDate};
+use chrono_tz::Tz;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -47,14 +48,14 @@ fn parse_point<T>(
     map(&dp).map_err(invalid)
 }
 
-/// 睡眠ポイント（生 JSON）→ `sleep_sessions` 行。
-pub fn parse_sleep(value: &Value) -> Result<SleepSessionRow, InvalidPoint> {
-    parse_point(value, sleep_row)
+/// 睡眠ポイント（生 JSON）→ `sleep_sessions` 行。`tz` は civil 日付が無いときの日付の基準。
+pub fn parse_sleep(value: &Value, tz: Tz) -> Result<SleepSessionRow, InvalidPoint> {
+    parse_point(value, |dp| sleep_row(dp, tz))
 }
 
-/// 運動ポイント（生 JSON）→ `exercises` 行。
-pub fn parse_exercise(value: &Value) -> Result<ExerciseRow, InvalidPoint> {
-    parse_point(value, exercise_row)
+/// 運動ポイント（生 JSON）→ `exercises` 行。`tz` は civil 日付が無いときの日付の基準。
+pub fn parse_exercise(value: &Value, tz: Tz) -> Result<ExerciseRow, InvalidPoint> {
+    parse_point(value, |dp| exercise_row(dp, tz))
 }
 
 /// 日次サマリ系ポイント（生 JSON）→ `daily_metrics` の部分行。
@@ -76,15 +77,14 @@ fn parse_time(field: &str, s: &str) -> Parsed<DateTime<FixedOffset>> {
         .map_err(|e| format!("{field}: invalid RFC 3339 time {s:?}: {e}"))
 }
 
-/// RFC 3339 の時刻に UTC オフセット（あれば）を加えたローカル日付。
-fn local_date(time: &str, utc_offset: Option<&str>) -> Option<NaiveDate> {
-    let utc = DateTime::parse_from_rfc3339(time).ok()?.naive_utc();
-    let offset = utc_offset.and_then(parse_duration_secs).unwrap_or(0.0);
-    if offset.abs() > 86_400.0 {
-        return None;
-    }
-    utc.checked_add_signed(Duration::seconds(offset as i64))
-        .map(|t| t.date())
+/// RFC 3339 の時刻を利用者タイムゾーンで見た日付。
+fn local_date(time: &str, tz: Tz) -> Option<NaiveDate> {
+    Some(
+        DateTime::parse_from_rfc3339(time)
+            .ok()?
+            .with_timezone(&tz)
+            .date_naive(),
+    )
 }
 
 /// 区間の開始・終了をパースし、終了が開始より前なら不正とする。
@@ -103,7 +103,7 @@ fn check_interval(interval: &SessionTimeInterval) -> Parsed<()> {
 fn civil_or_local(
     civil: Option<&crate::health::models::CivilDateTime>,
     time: &str,
-    utc_offset: Option<&str>,
+    tz: Tz,
     field: &str,
 ) -> Parsed<NaiveDate> {
     match civil {
@@ -111,27 +111,25 @@ fn civil_or_local(
             .date
             .to_naive()
             .ok_or_else(|| format!("{field}: invalid calendar date {:?}", c.date)),
-        None => {
-            local_date(time, utc_offset).ok_or_else(|| format!("{field}: cannot derive local date"))
-        }
+        None => local_date(time, tz).ok_or_else(|| format!("{field}: cannot derive local date")),
     }
 }
 
-/// 起床日（civil end date）。`civilEndTime` が無ければ `endTime + endUtcOffset`。
-fn end_date(interval: &SessionTimeInterval) -> Parsed<NaiveDate> {
+/// 起床日（civil end date）。`civilEndTime` が無ければ `endTime` を `tz` で見た日付。
+fn end_date(interval: &SessionTimeInterval, tz: Tz) -> Parsed<NaiveDate> {
     civil_or_local(
         interval.civil_end_time.as_ref(),
         &interval.end_time,
-        interval.end_utc_offset.as_deref(),
+        tz,
         "interval.civilEndTime",
     )
 }
 
-fn start_date(interval: &SessionTimeInterval) -> Parsed<NaiveDate> {
+fn start_date(interval: &SessionTimeInterval, tz: Tz) -> Parsed<NaiveDate> {
     civil_or_local(
         interval.civil_start_time.as_ref(),
         &interval.start_time,
-        interval.start_utc_offset.as_deref(),
+        tz,
         "interval.civilStartTime",
     )
 }
@@ -187,11 +185,11 @@ fn check_summary(summary: &SleepSummary) -> Parsed<()> {
 }
 
 /// 睡眠ポイント → `sleep_sessions` 行。`date` は起床日（civil end date）。
-pub fn sleep_row(dp: &DataPoint) -> Parsed<SleepSessionRow> {
+pub fn sleep_row(dp: &DataPoint, tz: Tz) -> Parsed<SleepSessionRow> {
     let point_name = require_name(dp)?;
     let sleep = dp.sleep.as_ref().ok_or("missing sleep")?;
     check_interval(&sleep.interval)?;
-    let date = end_date(&sleep.interval)?;
+    let date = end_date(&sleep.interval, tz)?;
     let summary = sleep.summary.clone().unwrap_or_default();
     check_summary(&summary)?;
     for (i, stage) in sleep.stages.iter().enumerate() {
@@ -223,11 +221,11 @@ pub fn sleep_row(dp: &DataPoint) -> Parsed<SleepSessionRow> {
 }
 
 /// 運動ポイント → `exercises` 行。`date` は開始日、`duration_sec` は activeDuration 優先、無ければ区間長。
-pub fn exercise_row(dp: &DataPoint) -> Parsed<ExerciseRow> {
+pub fn exercise_row(dp: &DataPoint, tz: Tz) -> Parsed<ExerciseRow> {
     let point_name = require_name(dp)?;
     let ex = dp.exercise.as_ref().ok_or("missing exercise")?;
     check_interval(&ex.interval)?;
-    let date = start_date(&ex.interval)?;
+    let date = start_date(&ex.interval, tz)?;
     let metrics = ex.metrics_summary.clone().unwrap_or_default();
     let duration_sec = match ex.active_duration.as_deref() {
         Some(s) => Some(
@@ -314,11 +312,13 @@ mod tests {
     }
 
     #[test]
-    fn local_date_applies_offset() {
-        let d = local_date("2026-11-23T16:30:00Z", Some("32400s")).unwrap();
+    fn local_date_uses_user_timezone() {
+        let d = local_date("2026-11-23T16:30:00Z", chrono_tz::Asia::Tokyo).unwrap();
         assert_eq!(d.to_string(), "2026-11-24");
-        let d = local_date("2026-11-23T16:30:00Z", None).unwrap();
+        let d = local_date("2026-11-23T16:30:00Z", chrono_tz::UTC).unwrap();
         assert_eq!(d.to_string(), "2026-11-23");
-        assert_eq!(local_date("2026-11-23T16:30:00Z", Some("1e300s")), None);
+        let d = local_date("2026-11-24T07:30:00+09:00", chrono_tz::UTC).unwrap();
+        assert_eq!(d.to_string(), "2026-11-23");
+        assert_eq!(local_date("not a time", chrono_tz::UTC), None);
     }
 }

@@ -3,6 +3,8 @@
 use chrono::{Duration, NaiveDate, TimeZone, Utc};
 use morning_collector::health::de;
 use morning_collector::mapping;
+
+const TZ: chrono_tz::Tz = chrono_tz::Asia::Tokyo;
 use proptest::prelude::*;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -129,6 +131,15 @@ impl SleepCase {
         (self.end() + Duration::seconds(self.offset_secs)).date_naive()
     }
 
+    /// civilEndTime があればその日付、無ければ endTime を利用者タイムゾーンで見た日付。
+    fn expected_date(&self) -> NaiveDate {
+        if self.with_civil {
+            self.local_end_date()
+        } else {
+            self.end().with_timezone(&TZ).date_naive()
+        }
+    }
+
     fn to_json(&self) -> Value {
         let fmt = |t: chrono::DateTime<Utc>| t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
         let n = |v: i64| num_or_str(v, self.as_str);
@@ -217,9 +228,9 @@ proptest! {
 
     #[test]
     fn valid_sleep_points_map_to_rows(case in arb_sleep_case()) {
-        let row = mapping::parse_sleep(&case.to_json()).unwrap();
+        let row = mapping::parse_sleep(&case.to_json(), TZ).unwrap();
         prop_assert_eq!(row.point_name, format!("users/me/dataTypes/sleep/dataPoints/{}", case.id));
-        prop_assert_eq!(row.date, case.local_end_date().to_string());
+        prop_assert_eq!(row.date, case.expected_date().to_string());
         prop_assert_eq!(row.minutes_asleep, Some(case.asleep));
         prop_assert_eq!(row.minutes_in_sleep_period, Some(case.period));
         let [awake, light, deep, rem] = case.stages;
@@ -249,13 +260,13 @@ proptest! {
                 v["sleep"]["interval"] = garbage;
             }
         }
-        prop_assert!(mapping::parse_sleep(&v).is_err());
+        prop_assert!(mapping::parse_sleep(&v, TZ).is_err());
     }
 
     #[test]
     fn arbitrary_json_never_panics(v in arb_json()) {
-        let _ = mapping::parse_sleep(&v);
-        let _ = mapping::parse_exercise(&v);
+        let _ = mapping::parse_sleep(&v, TZ);
+        let _ = mapping::parse_exercise(&v, TZ);
         let _ = mapping::parse_daily_metrics(&v);
     }
 
@@ -264,8 +275,8 @@ proptest! {
         Just("sleep"), Just("exercise"), Just("dailyHeartRateVariability"), Just("dailyOxygenSaturation")
     ]) {
         let point = json!({ "name": "users/me/dataTypes/x/dataPoints/1", key: v });
-        let _ = mapping::parse_sleep(&point);
-        let _ = mapping::parse_exercise(&point);
+        let _ = mapping::parse_sleep(&point, TZ);
+        let _ = mapping::parse_exercise(&point, TZ);
         let _ = mapping::parse_daily_metrics(&point);
     }
 

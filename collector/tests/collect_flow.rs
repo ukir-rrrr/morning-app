@@ -122,7 +122,9 @@ async fn collects_validates_filters_and_upserts() {
         end: NaiveDate::from_ymd_opt(2026, 11, 24).unwrap(),
     };
 
-    let summary = collect(&client, &auth, &writer, &range).await.unwrap();
+    let summary = collect(&client, &auth, &writer, &range, chrono_tz::Asia::Tokyo)
+        .await
+        .unwrap();
     assert_eq!(
         summary,
         Summary {

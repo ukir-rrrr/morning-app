@@ -1,5 +1,7 @@
 //! 収集の流れ：各データ型を取得 → 検証・行へ変換 → 日付範囲で絞る → upsert。
 
+use chrono_tz::Tz;
+
 use crate::auth::Authenticator;
 use crate::cli::DateRange;
 use crate::db::Writer;
@@ -40,7 +42,7 @@ fn to_rows<T: RowDate>(
     data_type: &str,
     points: &[serde_json::Value],
     range: &DateRange,
-    parse: fn(&serde_json::Value) -> std::result::Result<T, InvalidPoint>,
+    parse: impl Fn(&serde_json::Value) -> std::result::Result<T, InvalidPoint>,
     skipped: &mut usize,
 ) -> Vec<T> {
     let mut rows = Vec::new();
@@ -72,6 +74,7 @@ pub async fn collect(
     auth: &Authenticator,
     writer: &Writer,
     range: &DateRange,
+    tz: Tz,
 ) -> Result<Summary> {
     let mut summary = Summary::default();
 
@@ -88,7 +91,7 @@ pub async fn collect(
         data_types::SLEEP,
         &points,
         range,
-        mapping::parse_sleep,
+        |p| mapping::parse_sleep(p, tz),
         &mut summary.skipped,
     );
     summary.sleep_sessions = writer.upsert_sleep_sessions(&rows).await?;
@@ -106,7 +109,7 @@ pub async fn collect(
         data_types::EXERCISE,
         &points,
         range,
-        mapping::parse_exercise,
+        |p| mapping::parse_exercise(p, tz),
         &mut summary.skipped,
     );
     summary.exercises = writer.upsert_exercises(&rows).await?;

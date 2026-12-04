@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use chrono_tz::Tz;
+
 use crate::{Error, Result};
 
 pub const ENV_GOOGLE_CLIENT_ID: &str = "GOOGLE_CLIENT_ID";
@@ -9,9 +11,10 @@ pub const ENV_GOOGLE_CLIENT_SECRET: &str = "GOOGLE_CLIENT_SECRET";
 pub const ENV_GOOGLE_REFRESH_TOKEN: &str = "GOOGLE_REFRESH_TOKEN";
 pub const ENV_TURSO_DATABASE_URL: &str = "TURSO_DATABASE_URL";
 pub const ENV_TURSO_AUTH_TOKEN: &str = "TURSO_AUTH_TOKEN";
+pub const ENV_TZ: &str = "TZ";
 
-/// `TURSO_DATABASE_URL` 未設定時に使うローカル開発用 DB ファイル。
-pub const DEFAULT_LOCAL_DB_PATH: &str = "morning-local.db";
+/// `TZ` 未設定時の利用者タイムゾーン。
+pub const DEFAULT_TIMEZONE: Tz = Tz::Asia__Tokyo;
 
 /// Debug / Display で値を出さない秘密値。
 #[derive(Clone, PartialEq, Eq)]
@@ -37,7 +40,7 @@ impl fmt::Debug for Secret {
 pub enum DatabaseTarget {
     /// Turso / sqld などのリモート libSQL。
     Remote { url: String, auth_token: Secret },
-    /// ローカルファイル DB（開発用フォールバック）。
+    /// ローカルファイル DB（`file:<path>` で明示したときだけ）。
     Local { path: String },
 }
 
@@ -51,6 +54,10 @@ pub struct GoogleCredentials {
 #[derive(Debug, Clone)]
 pub struct Config {
     pub database: DatabaseTarget,
+    /// 利用者タイムゾーン。「今日」と日付範囲の判定はすべてこれを基準にする。
+    pub timezone: Tz,
+    /// `timezone` が `TZ` から来たか（false なら既定値）。
+    pub timezone_from_env: bool,
     google_client_id: Option<String>,
     google_client_secret: Option<Secret>,
     google_refresh_token: Option<Secret>,
@@ -69,9 +76,11 @@ impl Config {
         let get = |key: &str| lookup(key).filter(|v| !v.trim().is_empty());
 
         let database = match get(ENV_TURSO_DATABASE_URL) {
-            None => DatabaseTarget::Local {
-                path: DEFAULT_LOCAL_DB_PATH.to_string(),
-            },
+            None => {
+                return Err(Error::Config(format!(
+                    "{ENV_TURSO_DATABASE_URL} is not set; set a remote URL (libsql://<db>-<org>.turso.io with {ENV_TURSO_AUTH_TOKEN}) or file:<path> for a local DB"
+                )))
+            }
             Some(url) => match url.strip_prefix("file:") {
                 Some(path) if path.trim().is_empty() => {
                     return Err(Error::Config(format!(
@@ -100,8 +109,26 @@ impl Config {
             },
         };
 
+        let tz_var = get(ENV_TZ);
+        let timezone = match &tz_var {
+            None => DEFAULT_TIMEZONE,
+            Some(name) => {
+                let name = name.trim();
+                name.strip_prefix(':')
+                    .unwrap_or(name)
+                    .parse::<Tz>()
+                    .map_err(|_| {
+                        Error::Config(format!(
+                            "{ENV_TZ}={name:?} is not an IANA time zone name (e.g. Asia/Tokyo)"
+                        ))
+                    })?
+            }
+        };
+
         Ok(Self {
             database,
+            timezone,
+            timezone_from_env: tz_var.is_some(),
             google_client_id: get(ENV_GOOGLE_CLIENT_ID),
             google_client_secret: get(ENV_GOOGLE_CLIENT_SECRET).map(Secret::new),
             google_refresh_token: get(ENV_GOOGLE_REFRESH_TOKEN).map(Secret::new),
@@ -172,14 +199,15 @@ mod tests {
     }
 
     #[test]
-    fn falls_back_to_local_db() {
-        let c = config(&[]).unwrap();
-        assert_eq!(
-            c.database,
-            DatabaseTarget::Local {
-                path: DEFAULT_LOCAL_DB_PATH.into()
-            }
-        );
+    fn database_url_is_required() {
+        let err = config(&[]).unwrap_err();
+        assert_eq!(err.exit_code(), crate::EXIT_FAILURE);
+        assert!(err.to_string().contains(ENV_TURSO_DATABASE_URL));
+        assert!(config(&[(ENV_TURSO_DATABASE_URL, "  ")]).is_err());
+    }
+
+    #[test]
+    fn local_db_only_when_explicit() {
         assert!(config(&[(ENV_TURSO_DATABASE_URL, "file:")]).is_err());
         let c = config(&[(ENV_TURSO_DATABASE_URL, "file:/tmp/dev.db")]).unwrap();
         assert_eq!(
@@ -188,6 +216,23 @@ mod tests {
                 path: "/tmp/dev.db".into()
             }
         );
+    }
+
+    #[test]
+    fn timezone_defaults_to_tokyo_and_reads_tz() {
+        let local = (ENV_TURSO_DATABASE_URL, "file:/tmp/dev.db");
+        let c = config(&[local]).unwrap();
+        assert_eq!(c.timezone, chrono_tz::Asia::Tokyo);
+        assert!(!c.timezone_from_env);
+
+        let c = config(&[local, (ENV_TZ, "UTC")]).unwrap();
+        assert_eq!(c.timezone, chrono_tz::UTC);
+        assert!(c.timezone_from_env);
+        let c = config(&[local, (ENV_TZ, ":America/New_York")]).unwrap();
+        assert_eq!(c.timezone, chrono_tz::America::New_York);
+
+        assert!(config(&[local, (ENV_TZ, "JST-9")]).is_err());
+        assert!(config(&[local, (ENV_TZ, "Mars/Olympus")]).is_err());
     }
 
     #[test]
@@ -221,7 +266,8 @@ mod tests {
 
     #[test]
     fn google_credentials_reports_missing_and_redacts() {
-        let err = config(&[(ENV_GOOGLE_CLIENT_ID, "id")])
+        let local = (ENV_TURSO_DATABASE_URL, "file:/tmp/dev.db");
+        let err = config(&[local, (ENV_GOOGLE_CLIENT_ID, "id")])
             .unwrap()
             .google_credentials()
             .unwrap_err()
@@ -230,6 +276,7 @@ mod tests {
         assert!(err.contains(ENV_GOOGLE_REFRESH_TOKEN));
 
         let creds = config(&[
+            local,
             (ENV_GOOGLE_CLIENT_ID, "id"),
             (ENV_GOOGLE_CLIENT_SECRET, "dummy-secret"),
             (ENV_GOOGLE_REFRESH_TOKEN, "dummy-refresh"),
