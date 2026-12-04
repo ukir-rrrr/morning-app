@@ -40,18 +40,27 @@ pub enum AuthError {
     #[error("refresh token expired or revoked; re-authorization required")]
     RefreshTokenExpired,
 
-    /// Health API が 401 を返した。
-    #[error("access token rejected by Health API (HTTP 401)")]
+    /// トークンを取り直して再試行しても Health API が 401 を返した。
+    #[error("access token rejected by Health API (HTTP 401) even after refresh")]
     Unauthorized,
 
-    /// OAuth の本実装は次 PR で行う。
-    #[error("OAuth token refresh is not implemented yet")]
-    NotImplemented,
+    /// トークンエンドポイントが `invalid_grant` 以外のエラーを返した。
+    #[error("token endpoint returned HTTP {status}: {error} {description}")]
+    TokenEndpoint {
+        status: u16,
+        error: String,
+        description: String,
+    },
+
+    /// トークンエンドポイントの成功レスポンスを解釈できない。
+    #[error("invalid token endpoint response: {0}")]
+    InvalidTokenResponse(String),
 }
 
 impl AuthError {
+    /// 再認証が必要か（終了コード 2）。`invalid_grant` のみが該当する。
     pub fn requires_reauth(&self) -> bool {
-        matches!(self, Self::RefreshTokenExpired | Self::Unauthorized)
+        matches!(self, Self::RefreshTokenExpired)
     }
 }
 
@@ -71,8 +80,20 @@ mod tests {
     #[test]
     fn exit_codes() {
         assert_eq!(Error::Auth(AuthError::RefreshTokenExpired).exit_code(), 2);
-        assert_eq!(Error::Auth(AuthError::Unauthorized).exit_code(), 2);
-        assert_eq!(Error::Auth(AuthError::NotImplemented).exit_code(), 1);
+        assert_eq!(Error::Auth(AuthError::Unauthorized).exit_code(), 1);
+        assert_eq!(
+            Error::Auth(AuthError::TokenEndpoint {
+                status: 401,
+                error: "invalid_client".into(),
+                description: String::new(),
+            })
+            .exit_code(),
+            1
+        );
+        assert_eq!(
+            Error::Auth(AuthError::InvalidTokenResponse("x".into())).exit_code(),
+            1
+        );
         assert_eq!(Error::Config("x".into()).exit_code(), 1);
         assert_eq!(
             Error::Api {

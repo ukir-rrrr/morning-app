@@ -9,6 +9,29 @@
         "upperBoundPercentage": 98.2,
         "standardDeviationPercentage": 0.84
       }
+    },
+    {
+      "dataSource": { "recordingMethod": "DERIVED", "platform": "FITBIT" },
+      "dailyOxygenSaturation": {
+        "date": { "year": 2026, "month": 11, "day": 23 },
+        "averagePercentage": "96",
+        "lowerBoundPercentage": "94.5",
+        "upperBoundPercentage": "99"
+      }
+    },
+    {
+      "dataSource": { "recordingMethod": "DERIVED", "platform": "FITBIT" },
+      "dailyOxygenSaturation": {
+        "date": { "year": 2026, "month": 2, "day": 30 },
+        "averagePercentage": 95.0
+      }
+    },
+    {
+      "dataSource": { "recordingMethod": "DERIVED", "platform": "FITBIT" },
+      "dailyOxygenSaturation": {
+        "date": { "year": 2026, "month": 11, "day": 22 },
+        "averagePercentage": 140.0
+      }
     }
   ]
 }

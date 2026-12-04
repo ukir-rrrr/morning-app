@@ -1,0 +1,46 @@
+{
+  "dataPoints": [
+    {
+      "name": "users/me/dataTypes/exercise/dataPoints/7340011111",
+      "dataSource": { "recordingMethod": "ACTIVELY_MEASURED", "platform": "FITBIT" },
+      "exercise": {
+        "interval": {
+          "startTime": "2026-11-10T09:00:00Z",
+          "startUtcOffset": "32400s",
+          "endTime": "2026-11-10T09:45:00Z",
+          "endUtcOffset": "32400s",
+          "civilStartTime": { "date": { "year": 2026, "month": 11, "day": 10 }, "time": { "hours": 18 } },
+          "civilEndTime": { "date": { "year": 2026, "month": 11, "day": 10 }, "time": { "hours": 18, "minutes": 45 } }
+        },
+        "exerciseType": "WALKING",
+        "metricsSummary": { "steps": "4210", "caloriesKcal": "180.5", "distanceMillimeters": "3100000" }
+      }
+    },
+    {
+      "name": "users/me/dataTypes/exercise/dataPoints/7340012222",
+      "dataSource": { "recordingMethod": "ACTIVELY_MEASURED", "platform": "FITBIT" },
+      "exercise": {
+        "interval": {
+          "startTime": "2026-11-23T10:00:00Z",
+          "startUtcOffset": "32400s",
+          "endTime": "2026-11-23T10:30:00Z",
+          "endUtcOffset": "32400s"
+        },
+        "exerciseType": "CYCLING",
+        "metricsSummary": { "caloriesKcal": 201.0 }
+      }
+    },
+    {
+      "name": "users/me/dataTypes/exercise/dataPoints/7340013333",
+      "dataSource": { "recordingMethod": "ACTIVELY_MEASURED", "platform": "FITBIT" },
+      "exercise": {
+        "interval": {
+          "startTime": "2026-11-23T12:00:00Z",
+          "endTime": "2026-11-23T12:30:00Z"
+        },
+        "exerciseType": "RUNNING",
+        "activeDuration": "abc"
+      }
+    }
+  ]
+}

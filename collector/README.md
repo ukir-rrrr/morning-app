@@ -3,8 +3,6 @@
 Google Health API（Fitbit の後継 API, v4）から睡眠・健康データを取得し、Turso（libSQL）に蓄積する単一バイナリです。
 cron / systemd timer などから定期実行する想定で、**起動 → 収集 → 終了** の 1 回実行型です。書き込みはすべて upsert のため、同じ期間を何度実行しても結果は同じ（冪等）です。
 
-> 現状は骨格のみです。OAuth によるアクセストークン取得はスタブのため、実行すると DB 初期化後に終了コード 1 で終了します（次 PR で本実装）。
-
 ## 実行方法
 
 ```sh
@@ -24,9 +22,29 @@ cargo build --release
 | 引数 | 説明 | デフォルト |
 | --- | --- | --- |
 | `--from YYYY-MM-DD` | バックフィル開始日。指定時は この日〜今日 を取得（`--days` より優先） | なし |
-| `--days N` | 今日を含めて遡って取得する日数（1 以上） | `3` |
+| `--days N` | 今日を含めて遡って取得する日数（1〜3650）。範囲外は引数エラー（終了コード 1） | `3` |
 
-日付は実行環境のローカルタイムゾーンで「今日」を決めます。睡眠は起床日、運動は開始日、日次指標は API の日付で範囲指定します。
+「今日」と範囲の判定は、実行環境のローカル時刻ではなく**利用者タイムゾーン**（環境変数 `TZ`、未設定なら `Asia/Tokyo`）で行います。UTC のサーバで動かしても、JST の当日朝に起床した分が範囲に入ります。起動時に `[morning-collector] timezone: Asia/Tokyo (TZ unset; default)` のように実効タイムゾーンをログに出します。
+
+範囲に含めるかの判定に使う日付は次の通りです。API の civil 日付が無いポイントは、UTC の時刻を利用者タイムゾーンに変換した日付を使います。
+
+| データ型 | 日付 |
+| --- | --- |
+| `sleep` | 起床日（`civilEndTime` の日付。無ければ `endTime` を `TZ` で見た日付） |
+| `exercise` | 開始日（`civilStartTime` の日付。無ければ `startTime` を `TZ` で見た日付） |
+| `daily-*` | API の `date` |
+
+| データ型 | API 側のフィルタ | 補足 |
+| --- | --- | --- |
+| `sleep` | `sleep.interval.civil_end_time >= "開始日"` | 上端はクライアント側で判定。昼寝は別ポイントとして別行になる |
+| `exercise` | なし（同形式のフィルタは 400 になる） | 全件をページングで取得し、クライアント側で日付を判定 |
+| `daily-*` | `{type}.date >= "開始日"` | 400 が返ったら無フィルタで取り直す |
+
+### 既知の制限
+
+- `exercise` は API 側で日付を絞れないため、毎回全履歴をページングで取得します（`pageSize=25`）。ページ数の上限は 1,000（25,000 件）です。API の返却順（新しい順かどうか）を確認できていないため、対象期間より古いページでの打ち切りは入れていません。運動記録が 25,000 件を超えると、毎回の実行が終了コード 1 で失敗し続けるようになります。
+
+不正なデータポイント（必須フィールドの欠落、数値として読めない値、終了が開始より前の区間、負の分数、範囲外の SpO2 など）は 1 件ずつ警告ログを出してスキップし、書き込みません。実行全体は止めません。
 
 ## 環境変数
 
@@ -37,8 +55,9 @@ cargo build --release
 | `GOOGLE_CLIENT_ID` | ○ | OAuth クライアント ID |
 | `GOOGLE_CLIENT_SECRET` | ○ | OAuth クライアントシークレット |
 | `GOOGLE_REFRESH_TOKEN` | ○ | 初回認可で得たリフレッシュトークン |
-| `TURSO_DATABASE_URL` | – | 例: `libsql://<db>-<org>.turso.io`。未設定ならローカルファイル `./morning-local.db` を使用。`file:<path>` でローカルファイルを指定可。平文の `http://` / `ws://` は localhost 以外では拒否 |
+| `TURSO_DATABASE_URL` | ○ | 書き込み先。例: `libsql://<db>-<org>.turso.io`。ローカルファイル DB を使うときは `file:./morning-local.db` のように `file:<path>` で明示する。未設定なら設定エラー（終了コード 1）で、どこにも書き込まない。平文の `http://` / `ws://` は localhost 以外では拒否 |
 | `TURSO_AUTH_TOKEN` | リモート時 ○ | Turso の認証トークン |
+| `TZ` | – | 利用者タイムゾーン（IANA 名。例: `Asia/Tokyo`）。未設定なら `Asia/Tokyo`。IANA 名でない値（`JST-9` など）は設定エラー（終了コード 1） |
 
 ## 書き込み先テーブル
 
@@ -57,8 +76,10 @@ cargo build --release
 | コード | 意味 | 運用上の対応 |
 | --- | --- | --- |
 | `0` | 成功 | – |
-| `2` | 認証失効（リフレッシュトークン失効・取り消し、API の 401） | 通知して再認証する |
-| `1` | その他の失敗（引数・設定不備、ネットワーク、API エラー、DB エラーなど） | ログを確認。一時的な失敗なら次回実行で回復 |
+| `2` | 認証失効（トークンエンドポイントが `invalid_grant` を返した） | 通知して再認証する |
+| `1` | その他の失敗（引数・設定不備、ネットワーク、`invalid_grant` 以外のトークンエラー、API エラー、DB エラーなど） | ログを確認。一時的な失敗なら次回実行で回復 |
+
+アクセストークンは起動時に `POST https://oauth2.googleapis.com/token`（`grant_type=refresh_token`）で取得してメモリ内に保持します。API が 401 を返したら 1 回だけ取り直して再試行し、それでも 401 なら終了コード 1 です。
 
 ## トークン管理の状態遷移
 
@@ -83,6 +104,8 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
 
-- `tests/fixtures/` に API レスポンス形の JSON（睡眠の本睡眠・昼寝、HRV、SpO2、安静時心拍、運動）を置き、`tests/fixtures_parse.rs` でパースと行変換を検証しています。フィクスチャはダミー値です。
+- `tests/fixtures/` に実レスポンス形の JSON（匿名化したダミー値。睡眠の本睡眠・昼寝・不正ポイント混在ページ、HRV、SpO2、安静時心拍、運動）を置き、`tests/fixtures_parse.rs` でパース・検証・行変換を確認しています。
+- `tests/proptests.rs` は文字列数値デシリアライザとポイントパースの proptest です。
+- `tests/auth_refresh.rs` / `tests/collect_flow.rs` はトークンエンドポイントと Health API を wiremock で立てて、リフレッシュ・401 再試行・収集の流れを確認します。
 - Health API は int64 を JSON 文字列（例: `"minutes": "217"`）で返すため、`src/health/de.rs` のデシリアライザで文字列・数値の両方を受けます。
-- `TURSO_DATABASE_URL` を設定しなければローカルファイル DB で動作確認できます。
+- ローカルで動作確認するときは `TURSO_DATABASE_URL=file:./morning-local.db` を指定します（未設定では起動しません）。

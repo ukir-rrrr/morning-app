@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS sleep_sessions (
     start_time     TEXT,
     end_time       TEXT,
     minutes_asleep INTEGER,
+    minutes_in_sleep_period INTEGER,
     minutes_awake  INTEGER,
     minutes_light  INTEGER,
     minutes_deep   INTEGER,
@@ -46,8 +47,9 @@ CREATE TABLE IF NOT EXISTS exercises (
 const UPSERT_SLEEP: &str = "
 INSERT INTO sleep_sessions (
     point_name, date, start_time, end_time, minutes_asleep, minutes_awake,
-    minutes_light, minutes_deep, minutes_rem, stages_json, main_sleep
-) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+    minutes_light, minutes_deep, minutes_rem, stages_json, main_sleep,
+    minutes_in_sleep_period
+) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
 ON CONFLICT(point_name) DO UPDATE SET
     date = excluded.date,
     start_time = excluded.start_time,
@@ -58,8 +60,13 @@ ON CONFLICT(point_name) DO UPDATE SET
     minutes_deep = excluded.minutes_deep,
     minutes_rem = excluded.minutes_rem,
     stages_json = excluded.stages_json,
-    main_sleep = excluded.main_sleep
+    main_sleep = excluded.main_sleep,
+    minutes_in_sleep_period = excluded.minutes_in_sleep_period
 ";
+
+/// 既存テーブルに後から追加した列（`CREATE TABLE IF NOT EXISTS` では足されないため ALTER で補う）。
+const ADDED_COLUMNS: &[(&str, &str, &str)] =
+    &[("sleep_sessions", "minutes_in_sleep_period", "INTEGER")];
 
 // daily_metrics は複数のデータ型から列ごとに埋まるため、NULL で既存値を上書きしない。
 const UPSERT_DAILY: &str = "
@@ -100,6 +107,7 @@ pub struct SleepSessionRow {
     pub start_time: String,
     pub end_time: String,
     pub minutes_asleep: Option<i64>,
+    pub minutes_in_sleep_period: Option<i64>,
     pub minutes_awake: Option<i64>,
     pub minutes_light: Option<i64>,
     pub minutes_deep: Option<i64>,
@@ -120,6 +128,19 @@ pub struct DailyMetricsRow {
     pub spo2_high: Option<f64>,
     pub resting_hr: Option<i64>,
     pub steps: Option<i64>,
+}
+
+impl DailyMetricsRow {
+    pub fn has_no_values(&self) -> bool {
+        self.hrv_avg_ms.is_none()
+            && self.hrv_deep_ms.is_none()
+            && self.nonrem_hr.is_none()
+            && self.spo2_avg.is_none()
+            && self.spo2_low.is_none()
+            && self.spo2_high.is_none()
+            && self.resting_hr.is_none()
+            && self.steps.is_none()
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -161,7 +182,27 @@ impl Writer {
     /// テーブルを作成する（何度実行してもよい）。
     pub async fn migrate(&self) -> Result<()> {
         self.conn.execute_batch(SCHEMA).await?;
+        for (table, column, ty) in ADDED_COLUMNS {
+            if !self.has_column(table, column).await? {
+                self.conn
+                    .execute(&format!("ALTER TABLE {table} ADD COLUMN {column} {ty}"), ())
+                    .await?;
+            }
+        }
         Ok(())
+    }
+
+    async fn has_column(&self, table: &str, column: &str) -> Result<bool> {
+        let mut rows = self
+            .conn
+            .query(&format!("PRAGMA table_info({table})"), ())
+            .await?;
+        while let Some(row) = rows.next().await? {
+            if row.get::<String>(1)? == column {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     pub async fn upsert_sleep_sessions(&self, rows: &[SleepSessionRow]) -> Result<usize> {
@@ -184,6 +225,7 @@ impl Writer {
                     r.minutes_rem,
                     r.stages_json.as_deref(),
                     i64::from(r.main_sleep),
+                    r.minutes_in_sleep_period,
                 ],
             )
             .await?;

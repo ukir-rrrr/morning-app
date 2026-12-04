@@ -1,8 +1,10 @@
 //! Health API クライアントのページング・エラー処理をモックサーバで確認する。
 
-use morning_collector::auth::AccessToken;
+mod common;
+
+use morning_collector::error::AuthError;
 use morning_collector::health::{data_types, HealthClient};
-use morning_collector::{Error, EXIT_AUTH_EXPIRED};
+use morning_collector::Error;
 use serde_json::json;
 use wiremock::matchers::{header, method, path, query_param, query_param_is_missing};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -27,6 +29,7 @@ fn client(server: &MockServer) -> HealthClient {
 #[tokio::test]
 async fn follows_next_page_token() {
     let server = MockServer::start().await;
+    common::mount_token(&server, "test-token").await;
     let filter = "daily_oxygen_saturation.date >= \"2026-11-22\"";
 
     Mock::given(method("GET"))
@@ -54,7 +57,7 @@ async fn follows_next_page_token() {
 
     let points = client(&server)
         .list_all_data_points(
-            &AccessToken::new("test-token"),
+            &common::authenticator(&server),
             data_types::DAILY_OXYGEN_SATURATION,
             Some(filter),
             Some(2),
@@ -63,36 +66,39 @@ async fn follows_next_page_token() {
         .unwrap();
     let days: Vec<i64> = points
         .iter()
-        .map(|p| p.daily_oxygen_saturation.as_ref().unwrap().date.day)
+        .map(|p| p["dailyOxygenSaturation"]["date"]["day"].as_i64().unwrap())
         .collect();
     assert_eq!(days, vec![24, 23, 22]);
 }
 
 #[tokio::test]
-async fn unauthorized_maps_to_exit_code_2() {
+async fn persistent_401_after_refresh_is_exit_code_1() {
     let server = MockServer::start().await;
+    common::mount_token(&server, "rejected").await;
     Mock::given(method("GET"))
         .and(path(DP_PATH))
         .respond_with(ResponseTemplate::new(401))
+        .expect(2)
         .mount(&server)
         .await;
 
     let err = client(&server)
         .list_all_data_points(
-            &AccessToken::new("expired"),
+            &common::authenticator(&server),
             data_types::DAILY_OXYGEN_SATURATION,
             None,
             None,
         )
         .await
         .unwrap_err();
-    assert!(matches!(err, Error::Auth(_)));
-    assert_eq!(err.exit_code(), EXIT_AUTH_EXPIRED);
+    assert!(matches!(err, Error::Auth(AuthError::Unauthorized)));
+    assert_eq!(err.exit_code(), 1);
 }
 
 #[tokio::test]
 async fn server_error_maps_to_exit_code_1() {
     let server = MockServer::start().await;
+    common::mount_token(&server, "t").await;
     Mock::given(method("GET"))
         .and(path(DP_PATH))
         .respond_with(ResponseTemplate::new(503).set_body_string("unavailable"))
@@ -101,7 +107,7 @@ async fn server_error_maps_to_exit_code_1() {
 
     let err = client(&server)
         .list_all_data_points(
-            &AccessToken::new("t"),
+            &common::authenticator(&server),
             data_types::DAILY_OXYGEN_SATURATION,
             None,
             None,
@@ -115,6 +121,7 @@ async fn server_error_maps_to_exit_code_1() {
 #[tokio::test]
 async fn stuck_page_token_is_an_error() {
     let server = MockServer::start().await;
+    common::mount_token(&server, "t").await;
     Mock::given(method("GET"))
         .and(path(DP_PATH))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -126,7 +133,7 @@ async fn stuck_page_token_is_an_error() {
 
     let err = client(&server)
         .list_all_data_points(
-            &AccessToken::new("t"),
+            &common::authenticator(&server),
             data_types::DAILY_OXYGEN_SATURATION,
             None,
             None,

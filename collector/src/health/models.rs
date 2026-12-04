@@ -2,6 +2,9 @@
 //!
 //! proto3 JSON の int64 は文字列で返るため、整数フィールドは `de::opt_i64` で受ける。
 //! 防御的に double フィールドも `de::opt_f64` で文字列を許容する。未知のフィールドは無視する。
+//!
+//! 1 件の不正なポイントでページ全体が失敗しないよう、レスポンスの `dataPoints` は生の JSON のまま受け、
+//! ポイントごとに `DataPoint` へデシリアライズする（`mapping` 参照）。
 
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
@@ -12,7 +15,7 @@ use super::de;
 #[serde(rename_all = "camelCase")]
 pub struct ListDataPointsResponse {
     #[serde(default)]
-    pub data_points: Vec<DataPoint>,
+    pub data_points: Vec<serde_json::Value>,
     #[serde(default)]
     pub next_page_token: Option<String>,
 }

@@ -105,3 +105,36 @@ async fn exercise_upsert_is_idempotent() {
     w.upsert_exercises(&[row.clone(), row]).await.unwrap();
     assert_eq!(count(&w, "exercises").await, 1);
 }
+
+#[tokio::test]
+async fn migrate_adds_new_columns_to_existing_tables() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("old.db").to_string_lossy().into_owned();
+    let w = Writer::connect(&DatabaseTarget::Local { path })
+        .await
+        .unwrap();
+    w.connection()
+        .execute(
+            "CREATE TABLE sleep_sessions (point_name TEXT UNIQUE, date TEXT, start_time TEXT, end_time TEXT, minutes_asleep INTEGER, minutes_awake INTEGER, minutes_light INTEGER, minutes_deep INTEGER, minutes_rem INTEGER, stages_json TEXT, main_sleep INTEGER)",
+            (),
+        )
+        .await
+        .unwrap();
+    w.migrate().await.unwrap();
+    w.migrate().await.unwrap();
+
+    let row = SleepSessionRow {
+        point_name: "users/me/dataTypes/sleep/dataPoints/1".into(),
+        date: "2026-11-24".into(),
+        minutes_in_sleep_period: Some(448),
+        ..Default::default()
+    };
+    w.upsert_sleep_sessions(&[row]).await.unwrap();
+    let mut rows = w
+        .connection()
+        .query("SELECT minutes_in_sleep_period FROM sleep_sessions", ())
+        .await
+        .unwrap();
+    let r = rows.next().await.unwrap().unwrap();
+    assert_eq!(r.get::<i64>(0).unwrap(), 448);
+}

@@ -24,31 +24,16 @@ fn filter_prefix(data_type: &str) -> String {
     data_type.replace('-', "_")
 }
 
-/// 睡眠は起床日（civil end）で範囲指定する。
+/// 睡眠は起床日（civil end）で絞る。実測（2026-11-24）で有効だった `>=` の形のみ使い、上端はクライアント側で絞る。
 pub fn sleep_filter(range: &DateRange) -> String {
-    format!(
-        "sleep.interval.civil_end_time >= \"{}\" AND sleep.interval.civil_end_time < \"{}\"",
-        range.start,
-        range.end_exclusive()
-    )
+    format!("sleep.interval.civil_end_time >= \"{}\"", range.start)
 }
 
-pub fn exercise_filter(range: &DateRange) -> String {
-    format!(
-        "exercise.interval.civil_start_time >= \"{}\" AND exercise.interval.civil_start_time < \"{}\"",
-        range.start,
-        range.end_exclusive()
-    )
-}
-
-/// 日次サマリ系（daily-*）のデータ型用フィルタ。
+/// 日次サマリ系（daily-*）のデータ型用フィルタ（sleep と同じ `>=` の形）。
+///
+/// exercise は同形式のフィルタが 400 になったため、フィルタせず取得してクライアント側で日付を絞る。
 pub fn daily_filter(data_type: &str, range: &DateRange) -> String {
-    let prefix = filter_prefix(data_type);
-    format!(
-        "{prefix}.date >= \"{}\" AND {prefix}.date < \"{}\"",
-        range.start,
-        range.end_exclusive()
-    )
+    format!("{}.date >= \"{}\"", filter_prefix(data_type), range.start)
 }
 
 #[cfg(test)]
@@ -65,12 +50,11 @@ mod tests {
         };
         assert_eq!(
             daily_filter(data_types::DAILY_HEART_RATE_VARIABILITY, &range),
-            "daily_heart_rate_variability.date >= \"2026-11-22\" AND daily_heart_rate_variability.date < \"2026-11-25\""
+            "daily_heart_rate_variability.date >= \"2026-11-22\""
         );
         assert_eq!(
             sleep_filter(&range),
-            "sleep.interval.civil_end_time >= \"2026-11-22\" AND sleep.interval.civil_end_time < \"2026-11-25\""
+            "sleep.interval.civil_end_time >= \"2026-11-22\""
         );
-        assert!(exercise_filter(&range).starts_with("exercise.interval.civil_start_time >= "));
     }
 }

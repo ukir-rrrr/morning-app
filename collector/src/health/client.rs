@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use crate::auth::AccessToken;
+use crate::auth::{AccessToken, Authenticator};
 use crate::error::AuthError;
 use crate::{Error, Result};
 
-use super::models::{DataPoint, ListDataPointsResponse};
+use super::models::ListDataPointsResponse;
 
 pub const DEFAULT_BASE_URL: &str = "https://health.googleapis.com/v4";
 
@@ -45,8 +45,27 @@ impl HealthClient {
         )
     }
 
-    /// 1 ページ分を取得する。
+    /// 1 ページ分を取得する。401 が返ったらアクセストークンを 1 回だけ取り直して再試行する。
     pub async fn list_data_points(
+        &self,
+        auth: &Authenticator,
+        data_type: &str,
+        req: &ListRequest<'_>,
+    ) -> Result<ListDataPointsResponse> {
+        let token = auth.access_token().await?;
+        match self.fetch_page(&token, data_type, req).await {
+            Err(Error::Auth(AuthError::Unauthorized)) => {
+                eprintln!(
+                    "[morning-collector] warn: {data_type}: HTTP 401; refreshing access token and retrying once"
+                );
+                let token = auth.refresh().await?;
+                self.fetch_page(&token, data_type, req).await
+            }
+            other => other,
+        }
+    }
+
+    async fn fetch_page(
         &self,
         token: &AccessToken,
         data_type: &str,
@@ -94,14 +113,14 @@ impl HealthClient {
         Ok(serde_json::from_slice(&body)?)
     }
 
-    /// `nextPageToken` が尽きるまでページングして全件を返す。
+    /// `nextPageToken` が尽きるまでページングして全件を（ポイントごとの生 JSON で）返す。
     pub async fn list_all_data_points(
         &self,
-        token: &AccessToken,
+        auth: &Authenticator,
         data_type: &str,
         filter: Option<&str>,
         page_size: Option<u32>,
-    ) -> Result<Vec<DataPoint>> {
+    ) -> Result<Vec<serde_json::Value>> {
         let mut all = Vec::new();
         let mut page_token: Option<String> = None;
         for _ in 0..MAX_PAGES {
@@ -110,7 +129,7 @@ impl HealthClient {
                 page_size,
                 page_token: page_token.as_deref(),
             };
-            let page = self.list_data_points(token, data_type, &req).await?;
+            let page = self.list_data_points(auth, data_type, &req).await?;
             all.extend(page.data_points);
             match page.next_page_token.filter(|t| !t.is_empty()) {
                 Some(next) if Some(&next) != page_token.as_ref() => page_token = Some(next),
