@@ -28,7 +28,7 @@ pub fn https_connector(proxy: &ProxyConfig) -> Result<HttpsTunnelConnector> {
         .map_err(|e| Error::Config(format!("failed to load OS certificate store: {e}")))?
         .https_or_http()
         .enable_http1()
-        .wrap_connector(TunnelConnector::new(proxy)))
+        .wrap_connector(TunnelConnector::new(proxy)?))
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -47,21 +47,26 @@ pub enum Route {
 #[derive(Clone)]
 pub struct TunnelConnector {
     matcher: Arc<Matcher>,
+    /// `NO_PROXY=*`。hyper-util の `Matcher` は IP アドレスの宛先に `*` を適用しない。
+    bypass_all: bool,
     source: &'static str,
 }
 
 impl TunnelConnector {
-    pub fn new(proxy: &ProxyConfig) -> Self {
-        let url = proxy.url.expose();
+    pub fn new(proxy: &ProxyConfig) -> Result<Self> {
+        let url = normalize_proxy_url(proxy.url.expose())
+            .ok_or_else(|| Error::Config(format!("{} is not a valid proxy URL", proxy.source)))?;
+        let no_proxy = proxy.no_proxy.as_deref().unwrap_or_default();
         let matcher = Matcher::builder()
-            .http(url)
+            .http(url.clone())
             .https(url)
-            .no(proxy.no_proxy.as_deref().unwrap_or_default())
+            .no(no_proxy)
             .build();
-        Self {
+        Ok(Self {
             matcher: Arc::new(matcher),
+            bypass_all: no_proxy.split(',').any(|h| h.trim() == "*"),
             source: proxy.source,
-        }
+        })
     }
 
     /// 宛先ごとに直接接続かトンネルかを決める。エラーにプロキシ URL は含めない。
@@ -78,6 +83,10 @@ impl TunnelConnector {
             .to_string()
             .parse()
             .map_err(|_| invalid_input("destination URI is invalid"))?;
+        // ループバックは平文接続が許されるため、プロキシに DB トークンを渡さないよう常に直接接続する。
+        if self.bypass_all || is_loopback(host) {
+            return Ok(Route::Direct { authority });
+        }
         let Some(intercept) = self.matcher.intercept(&dst) else {
             return Ok(Route::Direct { authority });
         };
@@ -174,6 +183,27 @@ pub async fn connect_tunnel(
     }
 }
 
+/// reqwest と同じく、スキーム省略時は `http://` とみなし、userinfo の非 ASCII 文字をパーセントエンコードする。
+/// `http::Uri` として解釈できない URL は `None`（`Matcher` は黙って直接接続にしてしまうため）。
+fn normalize_proxy_url(url: &str) -> Option<String> {
+    let url = if url.contains("://") {
+        url.to_string()
+    } else {
+        format!("http://{url}")
+    };
+    let url = reqwest::Url::parse(&url).ok()?.to_string();
+    url.parse::<http::Uri>().ok()?;
+    Some(url)
+}
+
+fn is_loopback(host: &str) -> bool {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
 fn invalid_input(msg: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, msg.to_string())
 }
@@ -198,7 +228,7 @@ mod tests {
         })
         .unwrap()
         .unwrap();
-        TunnelConnector::new(&proxy)
+        TunnelConnector::new(&proxy).unwrap()
     }
 
     fn uri(s: &str) -> Uri {
@@ -262,5 +292,51 @@ mod tests {
             !msg.contains("p4ss") && !msg.contains("proxy.internal"),
             "{msg}"
         );
+    }
+
+    #[test]
+    fn non_ascii_proxy_password_still_tunnels() {
+        let c = connector(&[("HTTPS_PROXY", "http://user:pä@proxy.internal:3128")]);
+        assert_eq!(
+            c.route(&uri("https://db.example.turso.io")).unwrap(),
+            Route::Tunnel {
+                proxy: "proxy.internal:3128".into(),
+                authority: "db.example.turso.io:443".into(),
+                // "user:pä"（UTF-8）の Base64
+                auth: Some(b"Basic dXNlcjpww6Q=".to_vec()),
+            }
+        );
+    }
+
+    #[test]
+    fn no_proxy_wildcard_also_bypasses_ip_destinations() {
+        let c = connector(&[
+            ("HTTPS_PROXY", "http://proxy.internal:3128"),
+            ("NO_PROXY", "*"),
+        ]);
+        assert_eq!(
+            c.route(&uri("https://10.0.0.5:8080")).unwrap(),
+            Route::Direct {
+                authority: "10.0.0.5:8080".into()
+            }
+        );
+    }
+
+    #[test]
+    fn loopback_destinations_never_use_the_proxy() {
+        let c = connector(&[("HTTPS_PROXY", "http://proxy.internal:3128")]);
+        for (dst, authority) in [
+            ("http://localhost:8080", "localhost:8080"),
+            ("http://127.0.0.1:8080", "127.0.0.1:8080"),
+            ("http://[::1]:8080", "[::1]:8080"),
+        ] {
+            assert_eq!(
+                c.route(&uri(dst)).unwrap(),
+                Route::Direct {
+                    authority: authority.into()
+                },
+                "{dst}"
+            );
+        }
     }
 }

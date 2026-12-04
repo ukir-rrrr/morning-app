@@ -47,7 +47,7 @@ async fn fake_proxy(response: &'static str) -> (String, JoinHandle<String>) {
 #[tokio::test]
 async fn connector_tunnels_through_connect() {
     let (url, proxy) = fake_proxy("HTTP/1.1 200 Connection established\r\n\r\n").await;
-    let mut connector = TunnelConnector::new(&proxy_config(&url));
+    let mut connector = TunnelConnector::new(&proxy_config(&url)).unwrap();
     let mut stream = connector
         .call("http://db.example.invalid:8080".parse().unwrap())
         .await
@@ -72,7 +72,7 @@ async fn connector_tunnels_through_connect() {
 #[tokio::test]
 async fn rejected_connect_is_an_error_without_credentials() {
     let (url, proxy) = fake_proxy("HTTP/1.1 407 Proxy Authentication Required\r\n\r\n").await;
-    let mut connector = TunnelConnector::new(&proxy_config(&url));
+    let mut connector = TunnelConnector::new(&proxy_config(&url)).unwrap();
     let err = connector
         .call("https://db.example.invalid".parse().unwrap())
         .await
