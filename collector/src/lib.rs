@@ -28,6 +28,7 @@ pub async fn run(cli: cli::Cli) -> Result<()> {
         "[morning-collector] proxy: {}",
         http::describe_proxy(config.proxy.as_ref())
     );
+    let tls_roots = http::tunnel::TlsRoots::native()?;
     let today = cli::today_in(config.timezone, chrono::Utc::now());
     let range = cli.date_range(today)?;
 
@@ -35,7 +36,7 @@ pub async fn run(cli: cli::Cli) -> Result<()> {
     let auth = auth::Authenticator::new(config.google_credentials()?, config.proxy.as_ref())?;
     auth.access_token().await?;
 
-    let writer = db::Writer::connect(&config.database, config.proxy.as_ref()).await?;
+    let writer = db::Writer::connect(&config.database, config.proxy.as_ref(), &tls_roots).await?;
     writer.migrate().await?;
 
     let client = health::HealthClient::new(health::DEFAULT_BASE_URL, config.proxy.as_ref())?;

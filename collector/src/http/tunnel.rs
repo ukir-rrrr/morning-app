@@ -2,15 +2,21 @@
 //!
 //! libsql 0.10 はプロキシ環境変数を読まないため、`Builder::connector` に渡すコネクタを自前で用意する。
 //! プロキシ対象の宛先には CONNECT でトンネルを張り、TLS は `hyper_rustls` が OS の証明書ストアで検証する。
+//! libsql 既定のコネクタは証明書ストアの読み込み失敗で panic するため、プロキシ未設定時も
+//! 同じ構成（`HttpConnector` + 起動時に読んだ `TlsRoots`）のコネクタを渡す。
 
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 use http02::Uri;
+use hyper::client::HttpConnector;
 use hyper_util::client::proxy::matcher::Matcher;
+use rustls::pki_types::CertificateDer;
+use rustls::{ClientConfig, RootCertStore};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
@@ -19,13 +25,71 @@ use crate::{Error, Result};
 
 const MAX_RESPONSE_HEAD: usize = 8 * 1024;
 
-/// libsql に渡すコネクタ。TLS は OS の証明書ストアで検証する（libsql 既定のコネクタと同じ）。
+/// プロキシへの TCP 接続と CONNECT 応答の受信にかける時間の上限。
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// TLS で信頼するルート証明書。
+#[derive(Clone)]
+pub struct TlsRoots(Arc<RootCertStore>);
+
+impl TlsRoots {
+    /// OS の証明書ストア（`SSL_CERT_FILE` / `SSL_CERT_DIR` があればそれ）を読む。起動時に1回呼ぶ。
+    pub fn native() -> Result<Self> {
+        Self::from_loaded(rustls_native_certs::load_native_certs())
+    }
+
+    /// エラーにパスや証明書の内容は含めない（`io::Error` のメッセージにはパスが入るため使わない）。
+    pub fn from_loaded(loaded: io::Result<Vec<CertificateDer<'static>>>) -> Result<Self> {
+        let certs = loaded.map_err(|e| {
+            Error::Config(format!(
+                "failed to load the OS certificate store (check SSL_CERT_FILE / SSL_CERT_DIR): {:?}",
+                e.kind()
+            ))
+        })?;
+        let mut store = RootCertStore::empty();
+        store.add_parsable_certificates(certs);
+        if store.is_empty() {
+            return Err(Error::Config(
+                "the OS certificate store has no valid root certificates (check SSL_CERT_FILE / SSL_CERT_DIR)".into(),
+            ));
+        }
+        Ok(Self(Arc::new(store)))
+    }
+
+    /// 何も信頼しない（TLS に到達しないテスト用）。
+    pub fn empty() -> Self {
+        Self(Arc::new(RootCertStore::empty()))
+    }
+
+    fn https_builder(
+        &self,
+    ) -> hyper_rustls::HttpsConnectorBuilder<hyper_rustls::builderstates::WantsSchemes> {
+        hyper_rustls::HttpsConnectorBuilder::new().with_tls_config(
+            ClientConfig::builder()
+                .with_root_certificates(self.0.clone())
+                .with_no_client_auth(),
+        )
+    }
+}
+
+/// プロキシ未設定時のコネクタ。libsql 既定のコネクタと同じ構成で、ルート証明書だけ `roots` を使う。
+pub fn direct_connector(roots: &TlsRoots) -> hyper_rustls::HttpsConnector<HttpConnector> {
+    let mut http = HttpConnector::new();
+    http.enforce_http(false);
+    http.set_nodelay(true);
+    roots
+        .https_builder()
+        .https_or_http()
+        .enable_http1()
+        .wrap_connector(http)
+}
+
+/// プロキシ設定時のコネクタ。
 pub type HttpsTunnelConnector = hyper_rustls::HttpsConnector<TunnelConnector>;
 
-pub fn https_connector(proxy: &ProxyConfig) -> Result<HttpsTunnelConnector> {
-    Ok(hyper_rustls::HttpsConnectorBuilder::new()
-        .with_native_roots()
-        .map_err(|e| Error::Config(format!("failed to load OS certificate store: {e}")))?
+pub fn https_connector(proxy: &ProxyConfig, roots: &TlsRoots) -> Result<HttpsTunnelConnector> {
+    Ok(roots
+        .https_builder()
         .https_or_http()
         .enable_http1()
         .wrap_connector(TunnelConnector::new(proxy)?))
@@ -49,6 +113,7 @@ pub struct TunnelConnector {
     matcher: Arc<Matcher>,
     /// `NO_PROXY=*`。hyper-util の `Matcher` は IP アドレスの宛先に `*` を適用しない。
     bypass_all: bool,
+    connect_timeout: Duration,
     source: &'static str,
 }
 
@@ -56,6 +121,12 @@ impl TunnelConnector {
     pub fn new(proxy: &ProxyConfig) -> Result<Self> {
         let url = normalize_proxy_url(proxy.url.expose())
             .ok_or_else(|| Error::Config(format!("{} is not a valid proxy URL", proxy.source)))?;
+        if !url.starts_with("http://") {
+            return Err(Error::Config(format!(
+                "{} must be an http:// proxy for the Turso connection",
+                proxy.source
+            )));
+        }
         let no_proxy = proxy.no_proxy.as_deref().unwrap_or_default();
         let matcher = Matcher::builder()
             .http(url.clone())
@@ -65,6 +136,7 @@ impl TunnelConnector {
         Ok(Self {
             matcher: Arc::new(matcher),
             bypass_all: no_proxy.split(',').any(|h| h.trim() == "*"),
+            connect_timeout: CONNECT_TIMEOUT,
             source: proxy.source,
         })
     }
@@ -91,12 +163,6 @@ impl TunnelConnector {
             return Ok(Route::Direct { authority });
         };
         let proxy = intercept.uri();
-        if proxy.scheme_str() != Some("http") {
-            return Err(invalid_input(&format!(
-                "{} must be an http:// proxy for the Turso connection",
-                self.source
-            )));
-        }
         let proxy_host = proxy
             .host()
             .ok_or_else(|| invalid_input(&format!("{} has no host", self.source)))?;
@@ -115,14 +181,27 @@ impl TunnelConnector {
                 authority,
                 auth,
             } => {
-                let stream = TcpStream::connect(proxy).await.map_err(|e| {
-                    io::Error::new(
-                        e.kind(),
-                        format!("failed to connect to proxy (from {}): {e}", self.source),
-                    )
-                })?;
-                stream.set_nodelay(true)?;
-                connect_tunnel(stream, &authority, auth.as_deref()).await
+                let tunnel = async {
+                    let stream = TcpStream::connect(proxy).await.map_err(|e| {
+                        io::Error::new(
+                            e.kind(),
+                            format!("failed to connect to proxy (from {}): {e}", self.source),
+                        )
+                    })?;
+                    stream.set_nodelay(true)?;
+                    connect_tunnel(stream, &authority, auth.as_deref()).await
+                };
+                tokio::time::timeout(self.connect_timeout, tunnel)
+                    .await
+                    .map_err(|_| {
+                        io::Error::new(
+                            io::ErrorKind::TimedOut,
+                            format!(
+                                "proxy CONNECT (from {}) timed out after {:?}",
+                                self.source, self.connect_timeout
+                            ),
+                        )
+                    })?
             }
         }
     }
@@ -283,15 +362,41 @@ mod tests {
     }
 
     #[test]
-    fn https_proxy_scheme_is_rejected_without_leaking_url() {
-        let c = connector(&[("HTTPS_PROXY", "https://user:p4ss@proxy.internal:3128")]);
-        let err = c.route(&uri("https://db.example.turso.io")).unwrap_err();
+    fn https_proxy_scheme_is_a_config_error_without_leaking_url() {
+        let proxy = ProxyConfig::from_lookup(|k| {
+            (k == "HTTPS_PROXY").then(|| "https://user:p4ss@proxy.internal:3128".to_string())
+        })
+        .unwrap()
+        .unwrap();
+        let Err(err) = TunnelConnector::new(&proxy) else {
+            panic!("https:// proxy must be rejected");
+        };
         let msg = err.to_string();
         assert!(msg.contains("HTTPS_PROXY"), "{msg}");
         assert!(
             !msg.contains("p4ss") && !msg.contains("proxy.internal"),
             "{msg}"
         );
+    }
+
+    #[test]
+    fn unreadable_certificate_store_is_a_config_error_without_path() {
+        let loaded = Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "could not load certs from file /secret/ca.pem: No such file or directory",
+        ));
+        let Err(err) = TlsRoots::from_loaded(loaded) else {
+            panic!("load failure must be an error");
+        };
+        assert!(matches!(err, Error::Config(_)));
+        let msg = err.to_string();
+        assert!(msg.contains("SSL_CERT_FILE"), "{msg}");
+        assert!(!msg.contains("/secret"), "{msg}");
+
+        let Err(err) = TlsRoots::from_loaded(Ok(vec![CertificateDer::from(vec![0u8; 4])])) else {
+            panic!("a store without valid certificates must be an error");
+        };
+        assert!(matches!(err, Error::Config(_)));
     }
 
     #[test]
@@ -338,5 +443,25 @@ mod tests {
                 "{dst}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn silent_proxy_times_out() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let hold = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            drop(stream);
+        });
+        let mut c = connector(&[("HTTPS_PROXY", &format!("http://{addr}"))]);
+        c.connect_timeout = Duration::from_millis(200);
+        let err = c
+            .connect(uri("https://db.example.turso.io"))
+            .await
+            .unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::TimedOut, "{err}");
+        assert!(!err.to_string().contains("127.0.0.1"), "{err}");
+        hold.abort();
     }
 }

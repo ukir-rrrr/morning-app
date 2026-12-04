@@ -8,6 +8,7 @@ use morning_collector::collect::{collect, Summary};
 use morning_collector::config::DatabaseTarget;
 use morning_collector::db::Writer;
 use morning_collector::health::HealthClient;
+use morning_collector::http::tunnel::TlsRoots;
 use serde_json::json;
 use wiremock::matchers::{method, path, query_param, query_param_is_missing};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -113,6 +114,7 @@ async fn collects_validates_filters_and_upserts() {
             path: dir.path().join("t.db").to_string_lossy().into_owned(),
         },
         None,
+        &TlsRoots::empty(),
     )
     .await
     .unwrap();

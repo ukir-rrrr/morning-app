@@ -1,7 +1,10 @@
+//! HTTP CONNECT トンネル（Google API・Turso）と Turso の直接接続を、偽のプロキシ・サーバで確認する。
+//! TLS には到達させないため、実行環境の `SSL_CERT_FILE` 等に左右されない。
+
 use morning_collector::config::{DatabaseTarget, Secret};
 use morning_collector::db::Writer;
-use morning_collector::http::tunnel::TunnelConnector;
-use morning_collector::http::ProxyConfig;
+use morning_collector::http::tunnel::{TlsRoots, TunnelConnector};
+use morning_collector::http::{self, ProxyConfig};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
@@ -25,8 +28,8 @@ async fn read_head(stream: &mut TcpStream) -> String {
     String::from_utf8(head).unwrap()
 }
 
-/// CONNECT を1回受け、`response` を返したあと、200 ならトンネル内で1回だけエコーする偽プロキシ。
-async fn fake_proxy(response: &'static str) -> (String, JoinHandle<String>) {
+/// 接続を1回受けてリクエストヘッダを記録し、`response` を返す。200 ならその後1回だけエコーする。
+async fn fake_server(response: &'static str) -> (std::net::SocketAddr, JoinHandle<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let handle = tokio::spawn(async move {
@@ -41,12 +44,28 @@ async fn fake_proxy(response: &'static str) -> (String, JoinHandle<String>) {
         }
         head
     });
+    (addr, handle)
+}
+
+/// 認証付きの偽プロキシ。
+async fn fake_proxy(response: &'static str) -> (String, JoinHandle<String>) {
+    let (addr, handle) = fake_server(response).await;
     (format!("http://user:p4ss@{addr}"), handle)
+}
+
+const ESTABLISHED: &str = "HTTP/1.1 200 Connection established\r\n\r\n";
+const SERVER_ERROR: &str = "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n";
+
+fn remote(url: String) -> DatabaseTarget {
+    DatabaseTarget::Remote {
+        url,
+        auth_token: Secret::new("dummy-token"),
+    }
 }
 
 #[tokio::test]
 async fn connector_tunnels_through_connect() {
-    let (url, proxy) = fake_proxy("HTTP/1.1 200 Connection established\r\n\r\n").await;
+    let (url, proxy) = fake_proxy(ESTABLISHED).await;
     let mut connector = TunnelConnector::new(&proxy_config(&url)).unwrap();
     let mut stream = connector
         .call("http://db.example.invalid:8080".parse().unwrap())
@@ -86,12 +105,9 @@ async fn rejected_connect_is_an_error_without_credentials() {
 #[tokio::test]
 async fn turso_remote_connection_goes_through_proxy() {
     // TLS ハンドシェイクは偽プロキシが応答しないため失敗するが、CONNECT がプロキシに届くことを確認する。
-    let (url, proxy) = fake_proxy("HTTP/1.1 200 Connection established\r\n\r\n").await;
-    let target = DatabaseTarget::Remote {
-        url: "libsql://db.example.invalid".into(),
-        auth_token: Secret::new("dummy-token"),
-    };
-    let writer = Writer::connect(&target, Some(&proxy_config(&url)))
+    let (url, proxy) = fake_proxy(ESTABLISHED).await;
+    let target = remote("libsql://db.example.invalid".into());
+    let writer = Writer::connect(&target, Some(&proxy_config(&url)), &TlsRoots::empty())
         .await
         .unwrap();
     assert!(writer.migrate().await.is_err());
@@ -101,4 +117,59 @@ async fn turso_remote_connection_goes_through_proxy() {
         head.starts_with("CONNECT db.example.invalid:443 HTTP/1.1\r\n"),
         "{head}"
     );
+}
+
+#[tokio::test]
+async fn google_https_request_goes_through_connect() {
+    // 偽プロキシは CONNECT を受理するが TLS には応じないため、リクエスト自体は失敗する。
+    let (url, proxy) = fake_proxy(ESTABLISHED).await;
+    let client = http::client(Some(&proxy_config(&url))).unwrap();
+    assert!(client
+        .get("https://health.example.invalid/v4/ping")
+        .send()
+        .await
+        .is_err());
+
+    let head = proxy.await.unwrap();
+    assert!(
+        head.starts_with("CONNECT health.example.invalid:443 HTTP/1.1\r\n"),
+        "{head}"
+    );
+    assert!(
+        head.to_ascii_lowercase()
+            .contains("proxy-authorization: basic dxnlcjpwnhnz\r\n"),
+        "{head}"
+    );
+}
+
+#[tokio::test]
+async fn turso_without_proxy_connects_directly() {
+    let (addr, server) = fake_server(SERVER_ERROR).await;
+    let writer = Writer::connect(&remote(format!("http://{addr}")), None, &TlsRoots::empty())
+        .await
+        .unwrap();
+    assert!(writer.migrate().await.is_err());
+
+    let head = server.await.unwrap();
+    assert!(head.starts_with("POST /"), "{head}");
+}
+
+#[tokio::test]
+async fn turso_loopback_bypasses_proxy() {
+    // プロキシは何も listen していないポート。経由しようとすれば DB に届かない。
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let proxy_url = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+    let (addr, server) = fake_server(SERVER_ERROR).await;
+    let writer = Writer::connect(
+        &remote(format!("http://{addr}")),
+        Some(&proxy_config(&proxy_url)),
+        &TlsRoots::empty(),
+    )
+    .await
+    .unwrap();
+    assert!(writer.migrate().await.is_err());
+
+    let head = server.await.unwrap();
+    assert!(head.starts_with("POST /"), "{head}");
 }
