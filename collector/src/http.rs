@@ -8,8 +8,15 @@ use std::time::Duration;
 use crate::config::Secret;
 use crate::{Error, Result};
 
-/// 優先順。先に見つかった空でない値を使う。
-pub const PROXY_ENV_VARS: [&str; 4] = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"];
+/// 優先順。先に見つかった空でない値を使う。`ALL_PROXY` は reqwest の既定動作との互換のため最後に見る。
+pub const PROXY_ENV_VARS: [&str; 6] = [
+    "HTTPS_PROXY",
+    "https_proxy",
+    "HTTP_PROXY",
+    "http_proxy",
+    "ALL_PROXY",
+    "all_proxy",
+];
 pub const NO_PROXY_ENV_VARS: [&str; 2] = ["NO_PROXY", "no_proxy"];
 
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -125,18 +132,17 @@ mod tests {
     #[test]
     fn https_proxy_takes_precedence_over_http_proxy() {
         let all = [
+            ("all_proxy", "http://f:1"),
+            ("ALL_PROXY", "http://e:1"),
             ("http_proxy", "http://d:1"),
             ("HTTP_PROXY", "http://c:1"),
             ("https_proxy", "http://b:1"),
             ("HTTPS_PROXY", "http://a:1"),
         ];
-        for (i, expected) in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"]
-            .iter()
-            .enumerate()
-        {
-            let p = proxy(&all[..4 - i]).unwrap().unwrap();
+        for (i, expected) in PROXY_ENV_VARS.iter().enumerate() {
+            let p = proxy(&all[..6 - i]).unwrap().unwrap();
             assert_eq!(p.source(), *expected);
-            assert_eq!(p.url.expose(), all[3 - i].1);
+            assert_eq!(p.url.expose(), all[5 - i].1);
         }
     }
 
