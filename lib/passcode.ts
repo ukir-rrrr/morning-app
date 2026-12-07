@@ -7,6 +7,8 @@ const PASSCODE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 const PASSCODE_MAX_AGE_MS = PASSCODE_MAX_AGE_SECONDS * 1000;
 const MAX_FAILURES = 5;
 const LOCKOUT_MS = 60 * 1000;
+/** Failures older than this are forgotten, which also bounds the per-IP map. */
+const FAILURE_MEMORY_MS = 15 * 60 * 1000;
 
 export type UnlockResult = "granted" | "wrong" | "locked";
 
@@ -23,9 +25,13 @@ function sign(key: string, message: string): string {
   return createHmac("sha256", key).update(message).digest("hex");
 }
 
-/** `<issuedAtMs>.<signature>`: carries no passcode, and the server re-checks its age. */
+/**
+ * `<issuedAtMs>.<signature>`: carries no passcode, the server re-checks its age, and
+ * the signature covers the passcode so changing `APP_PASSCODE` revokes issued cookies.
+ */
 function accessToken(gate: Gate, issuedAtMs: number): string {
-  return `${issuedAtMs}.${sign(gate.signingKey, `morning-app access ${issuedAtMs}`)}`;
+  const signature = sign(gate.signingKey, `morning-app access ${issuedAtMs}\n${gate.passcode}`);
+  return `${issuedAtMs}.${signature}`;
 }
 
 function validToken(token: string, gate: Gate, nowMs: number): boolean {
@@ -41,17 +47,26 @@ function sameToken(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-/** Per-instance memory: consecutive failures per client IP, and lockout end. */
-const attempts = new Map<string, { failures: number; lockedUntilMs: number }>();
+type Attempt = { failures: number; lastFailureMs: number; lockedUntilMs: number };
+
+/** Per-instance memory: recent consecutive failures per client IP, and lockout end. */
+const attempts = new Map<string, Attempt>();
+let lastPruneMs = 0;
 
 async function clientIp(): Promise<string> {
   const h = await headers();
   return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
 }
 
+function expired(a: Attempt, nowMs: number): boolean {
+  return a.lockedUntilMs <= nowMs && nowMs - a.lastFailureMs > FAILURE_MEMORY_MS;
+}
+
 function pruneAttempts(nowMs: number): void {
+  if (nowMs - lastPruneMs < LOCKOUT_MS) return;
+  lastPruneMs = nowMs;
   for (const [ip, a] of attempts) {
-    if (a.failures === 0 && a.lockedUntilMs <= nowMs) attempts.delete(ip);
+    if (expired(a, nowMs)) attempts.delete(ip);
   }
 }
 
@@ -69,17 +84,20 @@ export async function grantAccess(input: string): Promise<UnlockResult> {
   if (gate === null) return "granted";
   const ip = await clientIp();
   const nowMs = Date.now();
-  const entry = attempts.get(ip) ?? { failures: 0, lockedUntilMs: 0 };
+  pruneAttempts(nowMs);
+  const known = attempts.get(ip);
+  const entry =
+    known && !expired(known, nowMs) ? known : { failures: 0, lastFailureMs: 0, lockedUntilMs: 0 };
   if (entry.lockedUntilMs > nowMs) return "locked";
 
   if (!sameToken(sign(gate.signingKey, input), sign(gate.signingKey, gate.passcode))) {
     entry.failures += 1;
+    entry.lastFailureMs = nowMs;
     if (entry.failures >= MAX_FAILURES) {
       entry.failures = 0;
       entry.lockedUntilMs = nowMs + LOCKOUT_MS;
     }
     attempts.set(ip, entry);
-    if (attempts.size > 1000) pruneAttempts(nowMs);
     return entry.lockedUntilMs > nowMs ? "locked" : "wrong";
   }
 
