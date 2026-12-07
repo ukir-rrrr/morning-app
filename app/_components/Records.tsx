@@ -187,7 +187,7 @@ function comparisonLine(
 ): string {
   const diff = current - baseline;
   const relation = diff >= flatThreshold ? "高め" : diff <= -flatThreshold ? "低め" : "ほぼ平常";
-  return `直近14日の平均${Math.round(baseline)}${unit}に対して今朝は${Math.round(current)}${unit}で、差は${signed(diff, diffUnit)}で、${relation}です。`;
+  return `直近14日の平均${Math.round(baseline)}${unit}に対してこの記録は${Math.round(current)}${unit}で、差は${signed(diff, diffUnit)}で、${relation}です。`;
 }
 
 function positionLine(
@@ -265,7 +265,7 @@ function hrvExplanation(metrics: NightMetrics | null): MetricExplanation | null 
   const current = hrv.ms;
   const daily: string[] = [];
   if (hrv.kind === "absolute") {
-    daily.push(`今朝は${Math.round(current)}msです。平常値は記録${hrv.samples}日分のため未算出です。`);
+    daily.push(`この記録は${Math.round(current)}msです。平常値は記録${hrv.samples}日分のため未算出です。`);
   } else {
     daily.push(comparisonLine(hrv.baselineMs, current, "ms", 3));
   }
@@ -286,7 +286,7 @@ function restingHrExplanation(metrics: NightMetrics | null): MetricExplanation |
   const baseline = metrics.restingHrBaseline;
   const daily: string[] = [];
   if (baseline.kind === "insufficient") {
-    daily.push(`今朝は${value}bpmです。平常値は記録${baseline.samples}日分のため未算出です。`);
+    daily.push(`この記録は${value}bpmです。平常値は記録${baseline.samples}日分のため未算出です。`);
   } else {
     daily.push(comparisonLine(baseline.average, value, "bpm", 2));
   }
