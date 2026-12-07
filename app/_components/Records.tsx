@@ -190,27 +190,25 @@ function comparisonLine(
   return `直近14日の平均${Math.round(baseline)}${unit}に対してこの記録は${Math.round(current)}${unit}で、差は${signed(diff, diffUnit)}で、${relation}です。`;
 }
 
-function consecutiveDays(points: readonly MetricHistoryPoint[]): boolean {
-  if (points.length < 2) return true;
-  const first = Date.parse(`${points[0].date}T00:00:00Z`);
-  const last = Date.parse(`${points[points.length - 1].date}T00:00:00Z`);
-  return Math.round((last - first) / 86400000) === points.length - 1;
-}
-
 function positionLine(
   history: readonly MetricHistoryPoint[],
   current: number,
 ): string | null {
-  const recentPoints = history.slice(-7);
-  if (recentPoints.length < 4 || !consecutiveDays(recentPoints)) return null;
+  const latest = history[history.length - 1]?.date;
+  if (!latest) return null;
+  const latestMs = Date.parse(`${latest}T00:00:00Z`);
+  const recentPoints = history.filter(
+    (point) => Math.round((latestMs - Date.parse(`${point.date}T00:00:00Z`)) / 86400000) <= 6,
+  );
+  if (recentPoints.length < 4) return null;
   const recent = recentPoints.map((point) => point.value);
   const max = Math.max(...recent);
   const min = Math.min(...recent);
   if (current === max && recent.filter((value) => value === max).length === 1) {
-    return `直近${recent.length}日分では最も高い値です。`;
+    return `直近7日の記録${recent.length}件の中では最も高い値です。`;
   }
   if (current === min && recent.filter((value) => value === min).length === 1) {
-    return `直近${recent.length}日分では最も低い値です。`;
+    return `直近7日の記録${recent.length}件の中では最も低い値です。`;
   }
   return null;
 }
@@ -220,8 +218,13 @@ function trendLine(
   unit: string,
   flatThreshold: number,
 ): string | null {
-  const recentPoints = history.slice(-5);
-  if (recentPoints.length < 4 || !consecutiveDays(recentPoints)) return null;
+  const latest = history[history.length - 1]?.date;
+  if (!latest) return null;
+  const latestMs = Date.parse(`${latest}T00:00:00Z`);
+  const recentPoints = history.filter(
+    (point) => Math.round((latestMs - Date.parse(`${point.date}T00:00:00Z`)) / 86400000) <= 4,
+  );
+  if (recentPoints.length < 4) return null;
   const recent = recentPoints.map((point) => point.value);
   const first = average(recent.slice(0, 2));
   const last = average(recent.slice(-2));
@@ -229,7 +232,7 @@ function trendLine(
   const diff = last - first;
   const direction = Math.abs(diff) < flatThreshold ? "横ばい" : diff > 0 ? "上がり基調" : "下がり基調";
   const values = recent.map((value) => `${Math.round(value)}${unit}`).join(" → ");
-  return `直近${recent.length}日の値は${values}で、${direction}です。`;
+  return `直近5日の記録${recent.length}件の値は${values}で、${direction}です。`;
 }
 
 function efficiencyExplanation(
