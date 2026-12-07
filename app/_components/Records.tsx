@@ -7,6 +7,7 @@ import {
   type SleepNight,
   type SleepStageType,
   type Walking,
+  type WeeklySleep,
 } from "@/lib/morning-data";
 import { formatClock, formatMonthDay, userClock } from "@/lib/time";
 import SleepStats, { type MetricExplanation } from "./SleepStats";
@@ -313,13 +314,90 @@ function restingHrExplanation(metrics: NightMetrics | null): MetricExplanation |
   };
 }
 
+function formatSleepMinutes(minutes: number): string {
+  const total = Math.round(minutes);
+  const hours = Math.floor(total / 60);
+  return hours ? `${hours}時間${total % 60}分` : `${total % 60}分`;
+}
+
+function WeeklySleepBlock({ weekly }: { weekly: WeeklySleep }) {
+  const stats = [
+    {
+      label: "平均睡眠",
+      value: weekly.avgAsleepMinutes !== null ? formatSleepMinutes(weekly.avgAsleepMinutes) : null,
+    },
+    {
+      label: "平均就寝",
+      value: weekly.avgBedtime ? formatClock(weekly.avgBedtime) : null,
+    },
+    {
+      label: "平均起床",
+      value: weekly.avgWakeTime ? formatClock(weekly.avgWakeTime) : null,
+    },
+    {
+      label: "平均効率",
+      value: weekly.avgEfficiency !== null ? `${weekly.avgEfficiency}%` : null,
+    },
+    {
+      label: "深い睡眠",
+      value: weekly.avgDeepMinutes !== null ? `${Math.round(weekly.avgDeepMinutes)}分` : null,
+    },
+    {
+      label: "レム睡眠",
+      value: weekly.avgRemMinutes !== null ? `${Math.round(weekly.avgRemMinutes)}分` : null,
+    },
+    {
+      label: "平均HRV",
+      value: weekly.avgHrvMs !== null ? `${Math.round(weekly.avgHrvMs)}ms` : null,
+    },
+    {
+      label: "安静時心拍",
+      value: weekly.avgRestingHr !== null ? `${Math.round(weekly.avgRestingHr)}bpm` : null,
+    },
+  ];
+  return (
+    <section className={styles.weekly} aria-label="今週の睡眠">
+      <div className={styles.weeklyHeadingRow}>
+        <h3 className={styles.weeklyHeading}>今週の睡眠</h3>
+        <p className={styles.weeklyPeriod}>
+          {formatMonthDay(weekly.startDate)}〜{formatMonthDay(weekly.endDate)}・{weekly.days}日分
+        </p>
+      </div>
+      <dl className={styles.weeklyStats}>
+        {stats.map(({ label, value }) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value ?? "—"}</dd>
+          </div>
+        ))}
+      </dl>
+      {(weekly.longest || weekly.shortest) && (
+        <p className={styles.weeklyExtremes}>
+          {weekly.longest &&
+            `最長 ${formatMonthDay(weekly.longest.date)}・${formatSleepMinutes(weekly.longest.minutes)}`}
+          {weekly.longest && weekly.shortest && "　"}
+          {weekly.shortest &&
+            `最短 ${formatMonthDay(weekly.shortest.date)}・${formatSleepMinutes(weekly.shortest.minutes)}`}
+        </p>
+      )}
+      <div className={styles.weeklyAnalysis}>
+        {weekly.analysis.map((sentence) => (
+          <p key={sentence}>{sentence}</p>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function SleepSection({
   sleep,
   metrics,
+  weekly,
   today,
 }: {
   sleep: SleepNight | null;
   metrics: NightMetrics | null;
+  weekly: WeeklySleep | null;
   today: string;
 }) {
   if (!sleep) {
@@ -381,6 +459,7 @@ function SleepSection({
       />
 
       <StageGraph sleep={sleep} />
+      {weekly && <WeeklySleepBlock weekly={weekly} />}
     </section>
   );
 }
@@ -441,7 +520,12 @@ export function Records({ data }: { data: MorningData }) {
   }
   return (
     <div className={styles.records}>
-      <SleepSection sleep={data.sleep} metrics={data.metrics} today={data.today} />
+      <SleepSection
+        sleep={data.sleep}
+        metrics={data.metrics}
+        weekly={data.weeklySleep}
+        today={data.today}
+      />
       <WalkSection walking={data.walking} />
     </div>
   );

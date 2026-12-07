@@ -240,6 +240,76 @@
   font-variant-numeric: tabular-nums;
 }
 
+
+.weekly {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid var(--rule);
+}
+
+.weeklyHeadingRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.weeklyHeading {
+  font-family: var(--font-mincho);
+  font-size: 16px;
+  letter-spacing: 0.12em;
+}
+
+.weeklyPeriod {
+  font-size: 11px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.weeklyStats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  margin-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+
+.weeklyStats > div {
+  padding: 10px 10px 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.weeklyStats dt {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+}
+
+.weeklyStats dd {
+  margin-top: 3px;
+  font-family: var(--font-mincho);
+  font-size: 20px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.weeklyExtremes {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.weeklyAnalysis {
+  margin-top: 14px;
+  font-size: 13px;
+  line-height: 1.9;
+  color: var(--ink-soft);
+}
+
+.weeklyAnalysis p + p {
+  margin-top: 4px;
+}
+
 .warning {
   margin-top: 16px;
   padding: 8px 12px;
@@ -450,6 +520,31 @@
 
   .stageTimes {
     font-size: 12px;
+  }
+
+  .weekly {
+    margin-top: 34px;
+    padding-top: 22px;
+  }
+
+  .weeklyHeading {
+    font-size: 18px;
+  }
+
+  .weeklyPeriod {
+    font-size: 12px;
+  }
+
+  .weeklyStats {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .weeklyStats dd {
+    font-size: 22px;
+  }
+
+  .weeklyAnalysis {
+    font-size: 14px;
   }
 
   .warning {
