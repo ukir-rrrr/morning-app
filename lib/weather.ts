@@ -40,8 +40,15 @@ const TEMPERATURE_BANDS = [
 
 export type TemperatureBand = (typeof TEMPERATURE_BANDS)[number]["band"];
 
+/** Whole degrees, as shown on screen. */
+export function displayTemperature(celsius: number): number {
+  return Math.round(celsius);
+}
+
+/** Judged on the displayed (rounded) value so the band matches what the screen shows. */
 export function temperatureBand(celsius: number): TemperatureBand {
-  const match = TEMPERATURE_BANDS.find((b) => celsius < b.below);
+  const shown = displayTemperature(celsius);
+  const match = TEMPERATURE_BANDS.find((b) => shown < b.below);
   return match ? match.band : "band6-over25";
 }
 
@@ -59,7 +66,11 @@ export type Forecast = {
   readonly currentTime: string;
   readonly currentTemperature: number;
   readonly currentCode: number;
-  readonly hourly: readonly { readonly time: string; readonly temperature: number }[];
+  readonly hourly: readonly {
+    readonly time: string;
+    readonly temperature: number | null;
+    readonly code: number | null;
+  }[];
   readonly todayMax: number | null;
   readonly todayMin: number | null;
 };
@@ -86,12 +97,12 @@ export function parseForecast(body: unknown): Forecast | null {
     return null;
   }
   const temps = numberArray(hourly.temperature_2m) ?? [];
-  const points = hourly.time.flatMap((time: unknown, i) => {
-    const temperature = temps[i];
-    return typeof time === "string" && typeof temperature === "number"
-      ? [{ time, temperature }]
-      : [];
-  });
+  const codes = numberArray(hourly.weather_code) ?? [];
+  const points = hourly.time.flatMap((time: unknown, i) =>
+    typeof time === "string"
+      ? [{ time, temperature: temps[i] ?? null, code: codes[i] ?? null }]
+      : [],
+  );
   const daily = isRecord(body.daily) ? body.daily : {};
   return {
     currentTime: current.time,
@@ -107,18 +118,25 @@ export function parseForecast(body: unknown): Forecast | null {
  * Forecast temperature at a local clock time on `date` (`YYYY-MM-DD`),
  * linearly interpolated between the surrounding hourly points.
  */
+function hourlyPoint(forecast: Forecast, date: string, hour: number) {
+  const time = `${date}T${String(hour).padStart(2, "0")}:00`;
+  return forecast.hourly.find((p) => p.time === time);
+}
+
 export function temperatureAt(
   forecast: Forecast,
   date: string,
   { hour, minute }: ClockTime,
 ): number | null {
-  const key = (h: number) => `${date}T${String(h).padStart(2, "0")}:00`;
-  const at = (h: number) => forecast.hourly.find((p) => p.time === key(h))?.temperature;
-  const before = at(hour);
-  if (before === undefined) return null;
-  if (minute === 0) return before;
-  const after = at(hour + 1);
-  return after === undefined ? null : before + ((after - before) * minute) / 60;
+  const before = hourlyPoint(forecast, date, hour)?.temperature ?? null;
+  if (before === null || minute === 0) return before;
+  const after = hourlyPoint(forecast, date, hour + 1)?.temperature ?? null;
+  return after === null ? null : before + ((after - before) * minute) / 60;
+}
+
+/** Forecast WMO code for the hour containing a local clock time on `date`. */
+export function weatherCodeAt(forecast: Forecast, date: string, { hour }: ClockTime): number | null {
+  return hourlyPoint(forecast, date, hour)?.code ?? null;
 }
 
 export function forecastUrl(latitude: number, longitude: number): string {
@@ -126,7 +144,7 @@ export function forecastUrl(latitude: number, longitude: number): string {
     latitude: latitude.toFixed(4),
     longitude: longitude.toFixed(4),
     current: "temperature_2m,weather_code",
-    hourly: "temperature_2m",
+    hourly: "temperature_2m,weather_code",
     daily: "temperature_2m_max,temperature_2m_min",
     timezone: "auto",
     forecast_days: "1",

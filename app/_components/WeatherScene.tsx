@@ -8,12 +8,14 @@ import {
   WEATHER_LABEL,
   backgroundPath,
   characterPath,
+  displayTemperature,
   forecastUrl,
   isRecord,
   needsUmbrella,
   parseForecast,
   temperatureAt,
   temperatureBand,
+  weatherCodeAt,
   weatherKind,
   type Forecast,
 } from "@/lib/weather";
@@ -91,7 +93,7 @@ async function loadScene(): Promise<SceneState> {
 }
 
 function round(value: number | null): string {
-  return value === null ? "—" : `${Math.round(value)}°`;
+  return value === null ? "—" : `${displayTemperature(value)}°`;
 }
 
 function CommuteRow({ label, time, temperature }: {
@@ -147,6 +149,9 @@ export default function WeatherScene() {
   const [year, month, day] = localDate.split("-").map(Number);
   const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
   const kind = weatherKind(forecast.currentCode);
+  const departKind = weatherKind(
+    weatherCodeAt(forecast, localDate, COMMUTE.depart) ?? forecast.currentCode,
+  );
   const departTemp = temperatureAt(forecast, localDate, COMMUTE.depart);
   const returnTemp = temperatureAt(forecast, localDate, COMMUTE.return);
   const band = temperatureBand(departTemp ?? forecast.currentTemperature);
@@ -154,7 +159,7 @@ export default function WeatherScene() {
   return (
     <section className={styles.scene} aria-label="今日の天気">
       <Image
-        src={backgroundPath(kind, month)}
+        src={backgroundPath(departKind, month)}
         alt=""
         fill
         priority
@@ -163,7 +168,7 @@ export default function WeatherScene() {
       />
       <div className={styles.character}>
         <Image
-          src={characterPath(band, needsUmbrella(kind))}
+          src={characterPath(band, needsUmbrella(departKind))}
           alt="今日の服装のキャラクター"
           fill
           priority
@@ -189,7 +194,7 @@ export default function WeatherScene() {
 
       <div className={styles.reading}>
         <p className={styles.temperature}>
-          {Math.round(forecast.currentTemperature)}
+          {displayTemperature(forecast.currentTemperature)}
           <span className={styles.degree}>°</span>
         </p>
         <p className={styles.range}>
