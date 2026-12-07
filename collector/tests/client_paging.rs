@@ -2,11 +2,14 @@
 
 mod common;
 
+use chrono::NaiveDate;
 use morning_collector::error::AuthError;
 use morning_collector::health::{data_types, HealthClient};
 use morning_collector::Error;
 use serde_json::json;
-use wiremock::matchers::{header, method, path, query_param, query_param_is_missing};
+use wiremock::matchers::{
+    body_json, body_partial_json, header, method, path, query_param, query_param_is_missing,
+};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const DP_PATH: &str = "/v4/users/me/dataTypes/daily-oxygen-saturation/dataPoints";
@@ -141,4 +144,151 @@ async fn stuck_page_token_is_an_error() {
         .await
         .unwrap_err();
     assert!(matches!(err, Error::Pagination(_)));
+}
+
+const ROLLUP_PATH: &str = "/v4/users/me/dataTypes/steps/dataPoints:dailyRollUp";
+
+fn civil(y: i32, m: u32, d: u32) -> serde_json::Value {
+    json!({ "date": { "year": y, "month": m, "day": d } })
+}
+
+fn steps_point(day: u32, count: &str) -> serde_json::Value {
+    json!({ "civilStartTime": civil(2026, 11, day), "steps": { "countSum": count } })
+}
+
+fn date(y: i32, m: u32, d: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(y, m, d).unwrap()
+}
+
+#[tokio::test]
+async fn daily_roll_up_posts_civil_range_and_follows_page_token() {
+    let server = MockServer::start().await;
+    common::mount_token(&server, "test-token").await;
+    let range = json!({ "start": civil(2026, 11, 22), "end": civil(2026, 11, 25) });
+
+    Mock::given(method("POST"))
+        .and(path(ROLLUP_PATH))
+        .and(header("authorization", "Bearer test-token"))
+        .and(body_json(
+            json!({ "range": range, "windowSizeDays": 1, "pageSize": 90 }),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "rollupDataPoints": [steps_point(22, "100"), steps_point(23, "200")],
+            "nextPageToken": "page-2"
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(ROLLUP_PATH))
+        .and(body_partial_json(
+            json!({ "range": range, "pageToken": "page-2" }),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "rollupDataPoints": [steps_point(24, "300")]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let points = client(&server)
+        .daily_roll_up_all(
+            &common::authenticator(&server),
+            data_types::STEPS,
+            date(2026, 11, 22),
+            date(2026, 11, 24),
+        )
+        .await
+        .unwrap();
+    assert_eq!(points.len(), 3);
+}
+
+#[tokio::test]
+async fn daily_roll_up_splits_range_at_90_days() {
+    let server = MockServer::start().await;
+    common::mount_token(&server, "t").await;
+    // 2026-01-01..=2026-05-01（121 日）→ 1/1〜3/31（90 日）と 4/1〜5/1
+    for (start, end) in [
+        (civil(2026, 1, 1), civil(2026, 4, 1)),
+        (civil(2026, 4, 1), civil(2026, 5, 2)),
+    ] {
+        Mock::given(method("POST"))
+            .and(path(ROLLUP_PATH))
+            .and(body_partial_json(
+                json!({ "range": { "start": start, "end": end } }),
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "rollupDataPoints": [steps_point(1, "1")]
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+
+    let points = client(&server)
+        .daily_roll_up_all(
+            &common::authenticator(&server),
+            data_types::STEPS,
+            date(2026, 1, 1),
+            date(2026, 5, 1),
+        )
+        .await
+        .unwrap();
+    assert_eq!(points.len(), 2);
+}
+
+#[tokio::test]
+async fn daily_roll_up_refreshes_once_on_401() {
+    let server = MockServer::start().await;
+    common::mount_token(&server, "t").await;
+    Mock::given(method("POST"))
+        .and(path(ROLLUP_PATH))
+        .respond_with(ResponseTemplate::new(401))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(ROLLUP_PATH))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "rollupDataPoints": [steps_point(22, "100")]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let points = client(&server)
+        .daily_roll_up_all(
+            &common::authenticator(&server),
+            data_types::STEPS,
+            date(2026, 11, 22),
+            date(2026, 11, 22),
+        )
+        .await
+        .unwrap();
+    assert_eq!(points.len(), 1);
+}
+
+#[tokio::test]
+async fn daily_roll_up_api_error_is_exit_code_1() {
+    let server = MockServer::start().await;
+    common::mount_token(&server, "t").await;
+    Mock::given(method("POST"))
+        .and(path(ROLLUP_PATH))
+        .respond_with(ResponseTemplate::new(403).set_body_string("PERMISSION_DENIED"))
+        .mount(&server)
+        .await;
+
+    let err = client(&server)
+        .daily_roll_up_all(
+            &common::authenticator(&server),
+            data_types::STEPS,
+            date(2026, 11, 22),
+            date(2026, 11, 22),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::Api { status: 403, .. }), "{err}");
+    assert_eq!(err.exit_code(), 1);
 }

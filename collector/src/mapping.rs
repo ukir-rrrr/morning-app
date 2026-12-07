@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::db::{DailyMetricsRow, ExerciseRow, SleepSessionRow};
-use crate::health::models::{DataPoint, SessionTimeInterval, SleepSummary};
+use crate::health::models::{DailyRollupDataPoint, DataPoint, SessionTimeInterval, SleepSummary};
 
 /// スキップしたポイントと理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,6 +61,26 @@ pub fn parse_exercise(value: &Value, tz: Tz) -> Result<ExerciseRow, InvalidPoint
 /// 日次サマリ系ポイント（生 JSON）→ `daily_metrics` の部分行。
 pub fn parse_daily_metrics(value: &Value) -> Result<DailyMetricsRow, InvalidPoint> {
     parse_point(value, daily_metrics_row)
+}
+
+/// steps の dailyRollUp ポイント（生 JSON）→ `daily_metrics` の `steps` だけの部分行。
+///
+/// 日付は集計窓の開始日（`civilStartTime`）。`steps` / `countSum` が無い日は `steps = None` の行を返し、
+/// 既存値を上書きしない。
+pub fn parse_daily_steps(value: &Value) -> Result<DailyMetricsRow, InvalidPoint> {
+    let invalid = |reason: String| InvalidPoint {
+        name: value
+            .pointer("/civilStartTime/date")
+            .map(|d| format!("steps rollup {d}")),
+        reason,
+    };
+    let dp = DailyRollupDataPoint::deserialize(value).map_err(|e| invalid(e.to_string()))?;
+    Ok(DailyMetricsRow {
+        date: daily_date(dp.civil_start_time.date).map_err(invalid)?,
+        steps: non_negative_i64("steps.countSum", dp.steps.and_then(|s| s.count_sum))
+            .map_err(invalid)?,
+        ..Default::default()
+    })
 }
 
 /// `"32400s"` / `"1834.5s"` 形式（google.protobuf.Duration）を秒に変換する。

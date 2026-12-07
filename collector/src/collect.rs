@@ -130,6 +130,21 @@ pub async fn collect(
         summary.daily_metrics += writer.upsert_daily_metrics(&rows).await?;
     }
 
+    let points = client
+        .daily_roll_up_all(auth, data_types::STEPS, range.start, range.end)
+        .await?;
+    let rows: Vec<_> = to_rows(
+        data_types::STEPS,
+        &points,
+        range,
+        mapping::parse_daily_steps,
+        &mut summary.skipped,
+    )
+    .into_iter()
+    .filter(|row| !row.has_no_values())
+    .collect();
+    summary.daily_metrics += writer.upsert_daily_metrics(&rows).await?;
+
     Ok(summary)
 }
 

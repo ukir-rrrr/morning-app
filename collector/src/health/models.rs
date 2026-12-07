@@ -50,7 +50,7 @@ pub struct DataSource {
 }
 
 /// `google.type.Date`
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Date {
     #[serde(deserialize_with = "de::i64")]
     pub year: i64,
@@ -61,6 +61,15 @@ pub struct Date {
 }
 
 impl Date {
+    pub fn from_naive(d: NaiveDate) -> Self {
+        use chrono::Datelike;
+        Self {
+            year: d.year().into(),
+            month: d.month().into(),
+            day: d.day().into(),
+        }
+    }
+
     pub fn to_naive(self) -> Option<NaiveDate> {
         NaiveDate::from_ymd_opt(
             i32::try_from(self.year).ok()?,
@@ -252,4 +261,55 @@ pub struct MetricsSummary {
     pub steps: Option<i64>,
     #[serde(default, deserialize_with = "de::opt_i64")]
     pub average_heart_rate_beats_per_minute: Option<i64>,
+}
+
+// ---- dailyRollUp（steps 等） ----
+
+/// `POST /v4/users/me/dataTypes/{dataType}/dataPoints:dailyRollUp` のリクエスト本文。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DailyRollUpRequest {
+    pub range: CivilDateInterval,
+    pub window_size_days: u32,
+    pub page_size: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_token: Option<String>,
+}
+
+/// `CivilTimeInterval`（日付のみ、時刻は既定の 0 時）。`end` は含まない。
+#[derive(Debug, Clone, Serialize)]
+pub struct CivilDateInterval {
+    pub start: CivilDate,
+    pub end: CivilDate,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CivilDate {
+    pub date: Date,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DailyRollUpResponse {
+    /// `dataPoints` と同じく、ポイントごとに `DailyRollupDataPoint` へデシリアライズする。
+    #[serde(default)]
+    pub rollup_data_points: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub next_page_token: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DailyRollupDataPoint {
+    pub civil_start_time: CivilDateTime,
+    #[serde(default)]
+    pub steps: Option<StepsRollupValue>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StepsRollupValue {
+    /// int64（文字列で返る）。
+    #[serde(default, deserialize_with = "de::opt_i64")]
+    pub count_sum: Option<i64>,
 }

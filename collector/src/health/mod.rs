@@ -14,6 +14,8 @@ pub mod data_types {
     pub const DAILY_HEART_RATE_VARIABILITY: &str = "daily-heart-rate-variability";
     pub const DAILY_OXYGEN_SATURATION: &str = "daily-oxygen-saturation";
     pub const DAILY_RESTING_HEART_RATE: &str = "daily-resting-heart-rate";
+    /// 日次の合計は `dataPoints:dailyRollUp` で取る。
+    pub const STEPS: &str = "steps";
 }
 
 /// sleep / exercise の 1 ページあたりの最大件数（API 上限）。
