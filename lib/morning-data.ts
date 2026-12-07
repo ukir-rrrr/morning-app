@@ -207,16 +207,25 @@ function weeklyAnalysis(nights: readonly WeeklyNight[], avgAsleep: number | null
   const asleepNights = nights.filter((n) => n.asleep !== null);
   const shortNights = asleepNights.filter((n) => (n.asleep ?? 0) < 5.5 * 60);
   const otherNights = asleepNights.filter((n) => (n.asleep ?? 0) >= 5.5 * 60);
-  const remRatio = (rows: readonly WeeklyNight[]) => {
-    const deep = average(rows.flatMap((n) => (n.deep === null ? [] : [n.deep])));
-    const rem = average(rows.flatMap((n) => (n.rem === null ? [] : [n.rem])));
-    return deep !== null && rem !== null && deep + rem > 0 ? rem / (deep + rem) : null;
-  };
-  const shortRem = remRatio(shortNights);
-  const otherRem = remRatio(otherNights);
-  if (shortNights.length && shortRem !== null && otherRem !== null && otherRem - shortRem >= 0.05) {
+  const stageAverage = (rows: readonly WeeklyNight[], key: "deep" | "rem") =>
+    average(rows.flatMap((n) => (n[key] === null ? [] : [n[key]])));
+  const shortDeep = stageAverage(shortNights, "deep");
+  const shortRem = stageAverage(shortNights, "rem");
+  const otherDeep = stageAverage(otherNights, "deep");
+  const otherRem = stageAverage(otherNights, "rem");
+  const remReduction =
+    shortRem !== null && otherRem ? (otherRem - shortRem) / otherRem : null;
+  const deepReduction =
+    shortDeep !== null && otherDeep ? (otherDeep - shortDeep) / otherDeep : null;
+  if (
+    shortNights.length &&
+    remReduction !== null &&
+    deepReduction !== null &&
+    remReduction >= 0.1 &&
+    remReduction - deepReduction >= 0.05
+  ) {
     sentences.push(
-      `5時間半未満の夜は${shortNights.length}日あり、その夜はレム睡眠の削られ方が大きい傾向がありました。`,
+      `5時間半未満の夜は${shortNights.length}日あり、その夜は深い睡眠よりレム睡眠の削られ方が大きい傾向がありました。`,
     );
   } else if (shortNights.length) {
     sentences.push(`5時間半未満の夜は${shortNights.length}日ありました。`);
