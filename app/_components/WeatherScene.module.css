@@ -202,9 +202,9 @@
   }
 
   .character {
-    right: max(0px, calc((100% - 1440px) / 2));
-    width: 50%;
-    height: 86%;
+    right: var(--gutter);
+    width: 32%;
+    height: 65%;
   }
 
   .shade {
