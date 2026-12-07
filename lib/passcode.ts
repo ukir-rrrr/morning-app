@@ -1,29 +1,38 @@
+import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 export const PASSCODE_COOKIE = "morning_passcode";
 const PASSCODE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 const PASSCODE_MAX_AGE_MS = PASSCODE_MAX_AGE_SECONDS * 1000;
+const MAX_FAILURES = 5;
+const LOCKOUT_MS = 60 * 1000;
+
+export type UnlockResult = "granted" | "wrong" | "locked";
+
+type Gate = { readonly passcode: string; readonly signingKey: string };
 
 /** The gate is enabled only when `APP_PASSCODE` is set. */
-function configuredPasscode(): string | null {
-  return process.env.APP_PASSCODE || null;
+function configuredGate(): Gate | null {
+  const passcode = process.env.APP_PASSCODE;
+  if (!passcode) return null;
+  return { passcode, signingKey: process.env.APP_PASSCODE_SIGNING_KEY || passcode };
 }
 
-function sign(passcode: string, message: string): string {
-  return createHmac("sha256", passcode).update(message).digest("hex");
+function sign(key: string, message: string): string {
+  return createHmac("sha256", key).update(message).digest("hex");
 }
 
-/** `<issuedAtMs>.<signature>`: derived from the passcode, so the passcode itself never leaves the server. */
-function accessToken(passcode: string, issuedAtMs: number): string {
-  return `${issuedAtMs}.${sign(passcode, `morning-app access ${issuedAtMs}`)}`;
+/** `<issuedAtMs>.<signature>`: carries no passcode, and the server re-checks its age. */
+function accessToken(gate: Gate, issuedAtMs: number): string {
+  return `${issuedAtMs}.${sign(gate.signingKey, `morning-app access ${issuedAtMs}`)}`;
 }
 
-function validToken(token: string, passcode: string, nowMs: number): boolean {
+function validToken(token: string, gate: Gate, nowMs: number): boolean {
   const issuedAtMs = Number(token.split(".", 1)[0]);
   if (!Number.isSafeInteger(issuedAtMs)) return false;
   if (issuedAtMs > nowMs || nowMs - issuedAtMs > PASSCODE_MAX_AGE_MS) return false;
-  return sameToken(token, accessToken(passcode, issuedAtMs));
+  return sameToken(token, accessToken(gate, issuedAtMs));
 }
 
 function sameToken(a: string, b: string): boolean {
@@ -32,26 +41,55 @@ function sameToken(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-export async function hasAccess(): Promise<boolean> {
-  const store = await cookies();
-  const passcode = configuredPasscode();
-  if (passcode === null) return true;
-  const token = store.get(PASSCODE_COOKIE)?.value;
-  return token !== undefined && validToken(token, passcode, Date.now());
+/** Per-instance memory: consecutive failures per client IP, and lockout end. */
+const attempts = new Map<string, { failures: number; lockedUntilMs: number }>();
+
+async function clientIp(): Promise<string> {
+  const h = await headers();
+  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
 }
 
-/** Sets the access cookie and returns true when `input` matches `APP_PASSCODE`. */
-export async function grantAccess(input: string): Promise<boolean> {
-  const passcode = configuredPasscode();
-  if (passcode === null) return true;
-  const matches = sameToken(sign(passcode, input), sign(passcode, passcode));
-  if (!matches) return false;
-  (await cookies()).set(PASSCODE_COOKIE, accessToken(passcode, Date.now()), {
+function pruneAttempts(nowMs: number): void {
+  for (const [ip, a] of attempts) {
+    if (a.failures === 0 && a.lockedUntilMs <= nowMs) attempts.delete(ip);
+  }
+}
+
+export async function hasAccess(): Promise<boolean> {
+  const store = await cookies();
+  const gate = configuredGate();
+  if (gate === null) return true;
+  const token = store.get(PASSCODE_COOKIE)?.value;
+  return token !== undefined && validToken(token, gate, Date.now());
+}
+
+/** Checks `input` against `APP_PASSCODE` and sets the access cookie on success. */
+export async function grantAccess(input: string): Promise<UnlockResult> {
+  const gate = configuredGate();
+  if (gate === null) return "granted";
+  const ip = await clientIp();
+  const nowMs = Date.now();
+  const entry = attempts.get(ip) ?? { failures: 0, lockedUntilMs: 0 };
+  if (entry.lockedUntilMs > nowMs) return "locked";
+
+  if (!sameToken(sign(gate.signingKey, input), sign(gate.signingKey, gate.passcode))) {
+    entry.failures += 1;
+    if (entry.failures >= MAX_FAILURES) {
+      entry.failures = 0;
+      entry.lockedUntilMs = nowMs + LOCKOUT_MS;
+    }
+    attempts.set(ip, entry);
+    if (attempts.size > 1000) pruneAttempts(nowMs);
+    return entry.lockedUntilMs > nowMs ? "locked" : "wrong";
+  }
+
+  attempts.delete(ip);
+  (await cookies()).set(PASSCODE_COOKIE, accessToken(gate, nowMs), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
     maxAge: PASSCODE_MAX_AGE_SECONDS,
   });
-  return true;
+  return "granted";
 }

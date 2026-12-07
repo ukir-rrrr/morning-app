@@ -4,10 +4,17 @@ import { useActionState } from "react";
 import { unlock, type UnlockState } from "../actions";
 import styles from "./PasscodeGate.module.css";
 
-const INITIAL: UnlockState = { wrong: false };
+const INITIAL: UnlockState = { result: null };
+
+const ERROR_MESSAGE = {
+  wrong: "合言葉が違います",
+  locked: "続けて間違えたため、1分ほど待ってからもう一度入力してください",
+} as const;
 
 export default function PasscodeGate() {
   const [state, action, pending] = useActionState(unlock, INITIAL);
+  const error =
+    state.result === "wrong" || state.result === "locked" ? ERROR_MESSAGE[state.result] : null;
   return (
     <main className={`screen ${styles.gate}`}>
       <form action={action} className={styles.form}>
@@ -21,13 +28,13 @@ export default function PasscodeGate() {
             required
             autoComplete="current-password"
             autoFocus
-            aria-invalid={state.wrong}
+            aria-invalid={error !== null}
             className={styles.input}
           />
         </label>
-        {state.wrong && (
+        {error && (
           <p className={styles.error} role="alert">
-            合言葉が違います
+            {error}
           </p>
         )}
         <button type="submit" className={styles.button} disabled={pending}>

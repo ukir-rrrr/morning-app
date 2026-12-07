@@ -1,11 +1,10 @@
 "use server";
 
-import { grantAccess } from "@/lib/passcode";
+import { grantAccess, type UnlockResult } from "@/lib/passcode";
 
-export type UnlockState = { readonly wrong: boolean };
+export type UnlockState = { readonly result: UnlockResult | null };
 
 export async function unlock(_previous: UnlockState, form: FormData): Promise<UnlockState> {
   const input = form.get("passcode");
-  const granted = typeof input === "string" && (await grantAccess(input));
-  return { wrong: !granted };
+  return { result: await grantAccess(typeof input === "string" ? input : "") };
 }
