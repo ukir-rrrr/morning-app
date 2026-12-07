@@ -175,7 +175,8 @@ function averageClock(instants: readonly Date[]): { hour: number; minute: number
 
 function formatMinutesJA(minutes: number): string {
   const total = Math.round(minutes);
-  return `${Math.floor(total / 60)}時間${total % 60}分`;
+  const hours = Math.floor(total / 60);
+  return hours ? `${hours}時間${total % 60}分` : `${total % 60}分`;
 }
 
 type WeeklyNight = {
