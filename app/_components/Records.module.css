@@ -210,3 +210,167 @@
   font-size: 12px;
   color: var(--ink-faint);
 }
+
+/* ---- Tablet (431px – 1023px): same structure, roomier margins ---- */
+@media (min-width: 431px) {
+  .section {
+    padding: 34px var(--gutter) 0;
+  }
+
+  .heading {
+    font-size: 18px;
+  }
+
+  .hero {
+    font-size: 76px;
+  }
+
+  .heroUnit {
+    font-size: 22px;
+  }
+
+  .statValue {
+    font-size: 30px;
+  }
+
+  .walk {
+    padding-top: 26px;
+    padding-bottom: 40px;
+  }
+}
+
+/* ---- Desktop (1024px+): sleep and walking side by side ---- */
+@media (min-width: 1024px) {
+  .records {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    padding: 56px var(--gutter) 88px;
+  }
+
+  .records > :only-child {
+    grid-column: 1 / -1;
+  }
+
+  .section {
+    padding: 0;
+  }
+
+  .records > .section + .section {
+    margin-left: 56px;
+    padding-left: 56px;
+    border-left: 1px solid var(--rule);
+  }
+
+  .heading {
+    font-size: 20px;
+    letter-spacing: 0.22em;
+  }
+
+  .headingMeta {
+    font-size: 14px;
+  }
+
+  .stale {
+    font-size: 12px;
+  }
+
+  .hero {
+    margin-top: 18px;
+    font-size: 104px;
+  }
+
+  .heroUnit {
+    font-size: 26px;
+  }
+
+  .stages {
+    margin-top: 28px;
+  }
+
+  .stageBar {
+    height: 10px;
+  }
+
+  .legend {
+    gap: 24px;
+    margin-top: 12px;
+    font-size: 13px;
+  }
+
+  .warning {
+    margin-top: 22px;
+    font-size: 13px;
+  }
+
+  .stats {
+    margin-top: 32px;
+  }
+
+  .stats > div {
+    padding: 18px 0 18px 20px;
+  }
+
+  .stats dt {
+    font-size: 12px;
+  }
+
+  .statValue {
+    font-size: 36px;
+  }
+
+  .statUnit {
+    font-size: 12px;
+  }
+
+  .statNote {
+    font-size: 11px;
+  }
+
+  /* Walking becomes a column of its own: heading, steps, then the breakdown. */
+  .walk {
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
+  }
+
+  .walkMain {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  .steps {
+    margin-top: 18px;
+    font-size: 72px;
+    line-height: 1;
+    letter-spacing: -0.01em;
+  }
+
+  .steps .statUnit {
+    font-size: 16px;
+    margin-left: 6px;
+  }
+
+  .stepsNote {
+    font-size: 12px;
+  }
+
+  .walkBreakdown {
+    margin-top: 32px;
+    padding-top: 18px;
+    border-top: 1px solid var(--rule);
+    gap: 40px;
+    font-size: 30px;
+  }
+
+  .walkLabel {
+    font-size: 12px;
+    margin-right: 8px;
+  }
+
+  .empty {
+    font-size: 13px;
+  }
+}

@@ -236,28 +236,32 @@ function WalkSection({ walking }: { walking: Walking }) {
 export function Records({ data }: { data: MorningData }) {
   if (data.kind === "unavailable") {
     return (
-      <section className={styles.section}>
-        <p className={styles.empty}>
-          {data.reason === "config"
-            ? "データベースが設定されていません"
-            : "記録を読み込めませんでした"}
-        </p>
-      </section>
+      <div className={styles.records}>
+        <section className={styles.section}>
+          <p className={styles.empty}>
+            {data.reason === "config"
+              ? "データベースが設定されていません"
+              : "記録を読み込めませんでした"}
+          </p>
+        </section>
+      </div>
     );
   }
   return (
-    <>
+    <div className={styles.records}>
       <SleepSection sleep={data.sleep} metrics={data.metrics} today={data.today} />
       <WalkSection walking={data.walking} />
-    </>
+    </div>
   );
 }
 
 export function RecordsSkeleton() {
   return (
-    <section className={styles.section} aria-busy>
-      <h2 className={styles.heading}>睡眠</h2>
-      <p className={styles.empty}>読み込み中…</p>
-    </section>
+    <div className={styles.records}>
+      <section className={styles.section} aria-busy>
+        <h2 className={styles.heading}>睡眠</h2>
+        <p className={styles.empty}>読み込み中…</p>
+      </section>
+    </div>
   );
 }

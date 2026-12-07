@@ -151,3 +151,116 @@
   font-family: var(--font-mincho);
   font-size: 20px;
 }
+
+/* ---- Tablet (431px – 1023px) ---- */
+@media (min-width: 431px) {
+  .scene {
+    height: clamp(440px, 58svh, 620px);
+  }
+
+  .character {
+    width: 52%;
+    height: 90%;
+  }
+
+  .top {
+    padding: 24px var(--gutter) 0;
+    font-size: 15px;
+  }
+
+  .date {
+    font-size: 18px;
+  }
+
+  .reading {
+    left: var(--gutter);
+    bottom: 34px;
+    width: min(46%, 340px);
+  }
+
+  .temperature {
+    font-size: 148px;
+  }
+
+  .range {
+    font-size: 13px;
+  }
+
+  .commuteRow {
+    font-size: 14px;
+  }
+
+  .commuteTemp {
+    font-size: 22px;
+  }
+}
+
+/* ---- Desktop (1024px+): full-bleed scene ---- */
+@media (min-width: 1024px) {
+  .scene {
+    height: clamp(560px, 72svh, 860px);
+  }
+
+  .character {
+    right: max(0px, calc((100% - 1440px) / 2));
+    width: 50%;
+    height: 86%;
+  }
+
+  .shade {
+    background:
+      linear-gradient(180deg, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0) 20%),
+      linear-gradient(90deg, rgba(0, 0, 0, 0.26) 0%, rgba(0, 0, 0, 0) 50%);
+  }
+
+  .top {
+    padding: 36px var(--gutter) 0;
+    font-size: 16px;
+    letter-spacing: 0.08em;
+  }
+
+  .date {
+    font-size: 24px;
+  }
+
+  .weekday {
+    font-size: 16px;
+  }
+
+  .fallbackNote {
+    font-size: 12px;
+  }
+
+  .reading {
+    bottom: clamp(48px, 7svh, 80px);
+    width: min(40%, 460px);
+  }
+
+  .temperature {
+    font-size: clamp(180px, 15vw, 240px);
+  }
+
+  .range {
+    margin-top: 16px;
+    font-size: 15px;
+    letter-spacing: 0.08em;
+  }
+
+  .commute {
+    margin-top: 28px;
+    gap: 12px;
+  }
+
+  .commuteRow {
+    gap: 12px;
+    font-size: 15px;
+  }
+
+  .commuteTemp {
+    font-size: 28px;
+  }
+
+  .status {
+    font-size: 16px;
+  }
+}
