@@ -245,11 +245,27 @@ function weeklyAnalysis(nights: readonly WeeklyNight[], avgAsleep: number | null
       `週末の平均睡眠は平日より${formatMinutesJA(Math.abs(weekendAvg - weekdayAvg))}${weekendAvg > weekdayAvg ? "長い" : "短い"}傾向がありました。`,
     );
   }
-  const hrvValues = nights.flatMap((n) => (n.hrv === null ? [] : [n.hrv]));
-  if (hrvValues.length >= 5) {
-    const first = average(hrvValues.slice(0, 3));
-    const last = average(hrvValues.slice(-3));
-    if (first !== null && last !== null && Math.abs(last - first) >= 3) {
+  const latestDate = nights[nights.length - 1]?.date;
+  if (latestDate) {
+    const dayIndex = (date: string) =>
+      Math.round(
+        (Date.parse(`${date}T00:00:00Z`) - Date.parse(`${latestDate}T00:00:00Z`)) / 86400000,
+      ) + 6;
+    const firstValues = nights.flatMap((n) =>
+      n.hrv !== null && dayIndex(n.date) <= 2 ? [n.hrv] : [],
+    );
+    const lastValues = nights.flatMap((n) =>
+      n.hrv !== null && dayIndex(n.date) >= 4 ? [n.hrv] : [],
+    );
+    const first = average(firstValues);
+    const last = average(lastValues);
+    if (
+      firstValues.length >= 2 &&
+      lastValues.length >= 2 &&
+      first !== null &&
+      last !== null &&
+      Math.abs(last - first) >= 3
+    ) {
       sentences.push(
         `HRVは週の後半3日の平均が前半3日より${Math.round(Math.abs(last - first))}ms${last > first ? "高め" : "低め"}でした。`,
       );
