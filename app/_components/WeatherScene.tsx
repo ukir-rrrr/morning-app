@@ -148,8 +148,7 @@ export default function WeatherScene() {
   const localDate = forecast.currentTime.slice(0, 10);
   const [year, month, day] = localDate.split("-").map(Number);
   const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
-  const kind = weatherKind(forecast.currentCode);
-  const departKind = weatherKind(
+  const kind = weatherKind(
     weatherCodeAt(forecast, localDate, COMMUTE.depart) ?? forecast.currentCode,
   );
   const departTemp = temperatureAt(forecast, localDate, COMMUTE.depart);
@@ -159,7 +158,7 @@ export default function WeatherScene() {
   return (
     <section className={styles.scene} aria-label="今日の天気">
       <Image
-        src={backgroundPath(departKind, month)}
+        src={backgroundPath(kind, month)}
         alt=""
         fill
         priority
@@ -168,7 +167,7 @@ export default function WeatherScene() {
       />
       <div className={styles.character}>
         <Image
-          src={characterPath(band, needsUmbrella(departKind))}
+          src={characterPath(band, needsUmbrella(kind))}
           alt="今日の服装のキャラクター"
           fill
           priority
