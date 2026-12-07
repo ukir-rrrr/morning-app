@@ -1,7 +1,7 @@
 import { SPO2_WARNING_BELOW, WALK_WINDOWS } from "@/lib/config";
 import {
   WALK_WINDOW_KEYS,
-  type Hrv,
+  type MetricHistoryPoint,
   type MorningData,
   type NightMetrics,
   type SleepNight,
@@ -9,6 +9,7 @@ import {
   type Walking,
 } from "@/lib/morning-data";
 import { formatClock, formatMonthDay, userClock } from "@/lib/time";
+import SleepStats, { type MetricExplanation } from "./SleepStats";
 import styles from "./Records.module.css";
 
 function Missing({ label = "データなし" }: { label?: string }) {
@@ -167,39 +168,149 @@ function StageGraph({ sleep }: { sleep: SleepNight }) {
   );
 }
 
-function HrvValue({ hrv }: { hrv: Hrv }) {
-  switch (hrv.kind) {
-    case "missing":
-      return <Missing />;
-    case "absolute":
-      return (
-        <>
-          <p className={styles.statValue}>
-            {Math.round(hrv.ms)}
-            <span className={styles.statUnit}>ms</span>
-          </p>
-          <p className={styles.statNote}>平常値は記録{hrv.samples}日分で未算出</p>
-        </>
-      );
-    case "relative": {
-      const diff = Math.round(hrv.ms - hrv.baselineMs);
-      const sign = diff > 0 ? "+" : diff < 0 ? "−" : "±";
-      return (
-        <>
-          <p className={styles.statValue}>
-            {sign}
-            {Math.abs(diff)}
-            <span className={styles.statUnit}>ms</span>
-          </p>
-          <p className={styles.statNote}>平常 {Math.round(hrv.baselineMs)}ms</p>
-        </>
-      );
-    }
-    default: {
-      const exhaustive: never = hrv;
-      return exhaustive;
-    }
+function average(values: readonly number[]): number | null {
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+}
+
+function signed(value: number, unit: string): string {
+  const rounded = Math.round(value);
+  const sign = rounded > 0 ? "+" : rounded < 0 ? "−" : "±";
+  return `${sign}${Math.abs(rounded)}${unit}`;
+}
+
+function comparisonLine(
+  baseline: number,
+  current: number,
+  unit: string,
+  flatThreshold: number,
+  diffUnit = unit,
+): string {
+  const diff = current - baseline;
+  const relation = diff >= flatThreshold ? "高め" : diff <= -flatThreshold ? "低め" : "ほぼ平常";
+  return `直近14日の平均${Math.round(baseline)}${unit}に対してこの記録は${Math.round(current)}${unit}で、差は${signed(diff, diffUnit)}で、${relation}です。`;
+}
+
+function positionLine(
+  history: readonly MetricHistoryPoint[],
+  current: number,
+): string | null {
+  const latest = history[history.length - 1]?.date;
+  if (!latest) return null;
+  const latestMs = Date.parse(`${latest}T00:00:00Z`);
+  const recentPoints = history.filter(
+    (point) => Math.round((latestMs - Date.parse(`${point.date}T00:00:00Z`)) / 86400000) <= 6,
+  );
+  if (recentPoints.length < 4) return null;
+  const recent = recentPoints.map((point) => point.value);
+  const max = Math.max(...recent);
+  const min = Math.min(...recent);
+  if (current === max && recent.filter((value) => value === max).length === 1) {
+    return `直近7日の記録${recent.length}件の中では最も高い値です。`;
   }
+  if (current === min && recent.filter((value) => value === min).length === 1) {
+    return `直近7日の記録${recent.length}件の中では最も低い値です。`;
+  }
+  return null;
+}
+
+function trendLine(
+  history: readonly MetricHistoryPoint[],
+  unit: string,
+  flatThreshold: number,
+): string | null {
+  const latest = history[history.length - 1]?.date;
+  if (!latest) return null;
+  const latestMs = Date.parse(`${latest}T00:00:00Z`);
+  const recentPoints = history.filter(
+    (point) => Math.round((latestMs - Date.parse(`${point.date}T00:00:00Z`)) / 86400000) <= 4,
+  );
+  if (recentPoints.length < 4) return null;
+  const recent = recentPoints.map((point) => point.value);
+  const first = average(recent.slice(0, 2));
+  const last = average(recent.slice(-2));
+  if (first === null || last === null) return null;
+  const diff = last - first;
+  const direction = Math.abs(diff) < flatThreshold ? "横ばい" : diff > 0 ? "上がり基調" : "下がり基調";
+  const values = recent.map((value) => `${Math.round(value)}${unit}`).join(" → ");
+  return `直近5日の記録${recent.length}件の値は${values}で、${direction}です。`;
+}
+
+function efficiencyExplanation(
+  sleep: SleepNight,
+  metrics: NightMetrics | null,
+): MetricExplanation | null {
+  const inBed = sleep.minutesInSleepPeriod;
+  if (sleep.minutesAsleep === null || !inBed) return null;
+  const asleep = sleep.minutesAsleep;
+  const awake = sleep.minutesAwake ?? Math.max(inBed - asleep, 0);
+  const efficiency = Math.round((asleep / inBed) * 100);
+  const awakening =
+    awake === 0
+      ? "途中の覚醒はありませんでした"
+      : awake <= 20
+        ? `途中の覚醒は${awake}分だけでした`
+        : `途中の覚醒は${awake}分ありました`;
+  const daily = [`ベッドにいた${inBed}分のうち${asleep}分が睡眠で、${awakening}。`];
+  const history = metrics?.efficiencyHistory ?? [];
+  const previous = history.filter((point) => point.date !== sleep.date).map((point) => point.value);
+  const baseline = average(previous);
+  if (baseline !== null && previous.length >= 3) {
+    daily.push(comparisonLine(baseline, efficiency, "%", 2, "ポイント"));
+  }
+  const position = positionLine(history, efficiency);
+  if (position) daily.push(position);
+  const trend = trendLine(history, "%", 2);
+  if (trend) daily.push(trend);
+  if (efficiency < 85 && awake >= 30) {
+    daily.push(`この夜は効率が85%を下回り、中途覚醒は${awake}分でした。`);
+  }
+  return {
+    meaning:
+      "ベッドにいた時間のうち、実際に眠っていた割合です。高いほど床についてから眠りにつき、眠り続けられた読み方をします。一般には85%以上が目安とされます。",
+    daily,
+  };
+}
+
+function hrvExplanation(metrics: NightMetrics | null): MetricExplanation | null {
+  const hrv = metrics?.hrv;
+  if (!metrics || !hrv || hrv.kind === "missing") return null;
+  const current = hrv.ms;
+  const daily: string[] = [];
+  if (hrv.kind === "absolute") {
+    daily.push(`この記録は${Math.round(current)}msです。平常値は記録${hrv.samples}日分のため未算出です。`);
+  } else {
+    daily.push(comparisonLine(hrv.baselineMs, current, "ms", 3));
+  }
+  const position = positionLine(metrics.hrvHistory, current);
+  if (position) daily.push(position);
+  const trend = trendLine(metrics.hrvHistory, "ms", 2);
+  if (trend) daily.push(trend);
+  return {
+    meaning:
+      "心拍の間隔のゆらぎで、体の回復の目安とされます。同じ人の中では高めの日は回復寄り、低めの日は負担や疲労が残っている可能性として読まれます。一般的な数値は年齢や測り方で差が大きいため、ここでは自分の平常値との比較を中心に見ます。",
+    daily,
+  };
+}
+
+function restingHrExplanation(metrics: NightMetrics | null): MetricExplanation | null {
+  if (metrics?.restingHr == null) return null;
+  const value = metrics.restingHr;
+  const baseline = metrics.restingHrBaseline;
+  const daily: string[] = [];
+  if (baseline.kind === "insufficient") {
+    daily.push(`この記録は${value}bpmです。平常値は記録${baseline.samples}日分のため未算出です。`);
+  } else {
+    daily.push(comparisonLine(baseline.average, value, "bpm", 2));
+  }
+  const position = positionLine(metrics.restingHrHistory, value);
+  if (position) daily.push(position);
+  const trend = trendLine(metrics.restingHrHistory, "bpm", 1);
+  if (trend) daily.push(trend);
+  return {
+    meaning:
+      "眠っている間など、体が落ち着いているときの心拍数です。一般には成人で60〜100bpmが目安とされますが、個人差があります。同じ人の中では低めの日は心肺の負担が少ない読み方をされます。",
+    daily,
+  };
 }
 
 function SleepSection({
@@ -258,40 +369,16 @@ function SleepSection({
         </p>
       )}
 
-      <dl className={styles.stats}>
-        <div>
-          <dt>効率</dt>
-          <dd>
-            {efficiency !== null ? (
-              <p className={styles.statValue}>
-                {efficiency}
-                <span className={styles.statUnit}>%</span>
-              </p>
-            ) : (
-              <Missing />
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>HRV</dt>
-          <dd>
-            <HrvValue hrv={metrics?.hrv ?? { kind: "missing" }} />
-          </dd>
-        </div>
-        <div>
-          <dt>安静時心拍</dt>
-          <dd>
-            {metrics?.restingHr != null ? (
-              <p className={styles.statValue}>
-                {metrics.restingHr}
-                <span className={styles.statUnit}>bpm</span>
-              </p>
-            ) : (
-              <Missing />
-            )}
-          </dd>
-        </div>
-      </dl>
+      <SleepStats
+        efficiency={efficiency}
+        hrv={metrics?.hrv ?? { kind: "missing" }}
+        restingHr={metrics?.restingHr ?? null}
+        explanations={{
+          efficiency: efficiencyExplanation(sleep, metrics),
+          hrv: hrvExplanation(metrics),
+          restingHr: restingHrExplanation(metrics),
+        }}
+      />
 
       <StageGraph sleep={sleep} />
     </section>

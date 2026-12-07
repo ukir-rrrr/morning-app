@@ -23,6 +23,7 @@ export type SleepNight = {
   readonly end: Date | null;
   readonly minutesAsleep: number | null;
   readonly minutesInSleepPeriod: number | null;
+  readonly minutesAwake: number | null;
   readonly stages: {
     readonly light: number;
     readonly deep: number;
@@ -41,9 +42,22 @@ export type Hrv =
       readonly samples: number;
     };
 
+export type MetricBaseline =
+  | { readonly kind: "ready"; readonly average: number; readonly samples: number }
+  | { readonly kind: "insufficient"; readonly samples: number };
+
+export type MetricHistoryPoint = {
+  readonly date: string;
+  readonly value: number;
+};
+
 export type NightMetrics = {
   readonly hrv: Hrv;
   readonly restingHr: number | null;
+  readonly restingHrBaseline: MetricBaseline;
+  readonly hrvHistory: readonly MetricHistoryPoint[];
+  readonly restingHrHistory: readonly MetricHistoryPoint[];
+  readonly efficiencyHistory: readonly MetricHistoryPoint[];
   readonly spo2Avg: number | null;
 };
 
@@ -96,7 +110,7 @@ function parseStageSegments(json: string | null): SleepStageSegment[] {
 async function latestMainSleep(): Promise<SleepNight | null> {
   const { rows } = await db().execute(
     `SELECT date, start_time, end_time, minutes_asleep, minutes_in_sleep_period,
-            minutes_light, minutes_deep, minutes_rem, stages_json
+            minutes_awake, minutes_light, minutes_deep, minutes_rem, stages_json
        FROM sleep_sessions
       WHERE main_sleep = 1
         AND date = (SELECT MAX(date) FROM sleep_sessions WHERE main_sleep = 1)`,
@@ -117,6 +131,7 @@ async function latestMainSleep(): Promise<SleepNight | null> {
     end: parseInstant(stringOrNull(row, "end_time")),
     minutesAsleep: numberOrNull(row, "minutes_asleep"),
     minutesInSleepPeriod: numberOrNull(row, "minutes_in_sleep_period"),
+    minutesAwake: numberOrNull(row, "minutes_awake"),
     stages:
       light !== null && deep !== null && rem !== null && light + deep + rem > 0
         ? { light, deep, rem }
@@ -126,23 +141,63 @@ async function latestMainSleep(): Promise<SleepNight | null> {
 }
 
 async function nightMetrics(date: string): Promise<NightMetrics> {
-  const [day, baseline] = await Promise.all([
+  const [day, metricRows, sleepRows] = await Promise.all([
     db().execute({
       sql: "SELECT hrv_avg_ms, resting_hr, spo2_avg FROM daily_metrics WHERE date = ?",
       args: [date],
     }),
     db().execute({
-      sql: `SELECT hrv_avg_ms FROM daily_metrics
-             WHERE date >= ? AND date < ? AND hrv_avg_ms IS NOT NULL`,
+      sql: `SELECT date, hrv_avg_ms, resting_hr FROM daily_metrics
+             WHERE date >= ? AND date <= ?
+             ORDER BY date`,
+      args: [addDays(date, -HRV_BASELINE_DAYS), date],
+    }),
+    db().execute({
+      sql: `SELECT date, minutes_asleep, minutes_in_sleep_period
+              FROM sleep_sessions
+             WHERE main_sleep = 1 AND date >= ? AND date <= ?
+             ORDER BY date, end_time`,
       args: [addDays(date, -HRV_BASELINE_DAYS), date],
     }),
   ]);
   const row = day.rows[0];
   const hrvMs = row ? numberOrNull(row, "hrv_avg_ms") : null;
-  const history = baseline.rows.flatMap((r) => {
+  const metricHistory = metricRows.rows.flatMap((r) => {
+    const pointDate = stringOrNull(r, "date");
+    return pointDate ? [{ date: pointDate, row: r }] : [];
+  });
+  const previousMetrics = metricHistory.filter((point) => point.date !== date);
+  const history = previousMetrics.flatMap(({ row: r }) => {
     const v = numberOrNull(r, "hrv_avg_ms");
     return v === null ? [] : [v];
   });
+  const restingHistory = previousMetrics.flatMap(({ row: r }) => {
+    const v = numberOrNull(r, "resting_hr");
+    return v === null ? [] : [v];
+  });
+  const hrvHistory = metricHistory.flatMap(({ date: pointDate, row: r }) => {
+    const value = numberOrNull(r, "hrv_avg_ms");
+    return value === null ? [] : [{ date: pointDate, value }];
+  });
+  const restingHrHistory = metricHistory.flatMap(({ date: pointDate, row: r }) => {
+    const value = numberOrNull(r, "resting_hr");
+    return value === null ? [] : [{ date: pointDate, value }];
+  });
+  const sleepByDate = new Map<string, Row>();
+  for (const sleepRow of sleepRows.rows) {
+    const pointDate = stringOrNull(sleepRow, "date");
+    if (pointDate) sleepByDate.set(pointDate, sleepRow);
+  }
+  const efficiencyHistory = [...sleepByDate.values()].flatMap((sleepRow): MetricHistoryPoint[] => {
+    const pointDate = stringOrNull(sleepRow, "date");
+    const asleep = numberOrNull(sleepRow, "minutes_asleep");
+    const inPeriod = numberOrNull(sleepRow, "minutes_in_sleep_period");
+    if (!pointDate || asleep === null || !inPeriod) return [];
+    return [{
+      date: pointDate,
+      value: Math.round((asleep / inPeriod) * 100),
+    }];
+  }).sort((a, b) => a.date.localeCompare(b.date));
   let hrv: Hrv = { kind: "missing" };
   if (hrvMs !== null) {
     hrv =
@@ -155,9 +210,21 @@ async function nightMetrics(date: string): Promise<NightMetrics> {
           }
         : { kind: "absolute", ms: hrvMs, samples: history.length };
   }
+  const restingHrBaseline: MetricBaseline =
+    restingHistory.length >= HRV_BASELINE_MIN_SAMPLES
+      ? {
+          kind: "ready",
+          average: restingHistory.reduce((a, b) => a + b, 0) / restingHistory.length,
+          samples: restingHistory.length,
+        }
+      : { kind: "insufficient", samples: restingHistory.length };
   return {
     hrv,
     restingHr: row ? numberOrNull(row, "resting_hr") : null,
+    restingHrBaseline,
+    hrvHistory,
+    restingHrHistory,
+    efficiencyHistory,
     spo2Avg: row ? numberOrNull(row, "spo2_avg") : null,
   };
 }
