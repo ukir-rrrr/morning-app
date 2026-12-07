@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import type { Row } from "@libsql/client";
 import {
   HRV_BASELINE_DAYS,
   HRV_BASELINE_MIN_SAMPLES,
@@ -62,10 +63,13 @@ async function latestMainSleep(): Promise<SleepNight | null> {
             minutes_light, minutes_deep, minutes_rem
        FROM sleep_sessions
       WHERE main_sleep = 1
-      ORDER BY date DESC, end_time DESC
-      LIMIT 1`,
+        AND date = (SELECT MAX(date) FROM sleep_sessions WHERE main_sleep = 1)`,
   );
-  const row = rows[0];
+  const endMs = (r: Row) => parseInstant(stringOrNull(r, "end_time"))?.getTime() ?? -Infinity;
+  const row = rows.reduce<Row | undefined>(
+    (latest, r) => (latest === undefined || endMs(r) > endMs(latest) ? r : latest),
+    undefined,
+  );
   const date = row ? stringOrNull(row, "date") : null;
   if (!row || !date) return null;
   const light = numberOrNull(row, "minutes_light");
