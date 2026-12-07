@@ -8,7 +8,7 @@ type MetricKey = "efficiency" | "hrv" | "restingHr";
 
 export type MetricExplanation = {
   readonly meaning: string;
-  readonly daily: string;
+  readonly daily: readonly string[];
 };
 
 function Missing({ label = "データなし" }: { label?: string }) {
@@ -145,7 +145,9 @@ export default function SleepStats({
           {shownExplanation && (
             <div className={styles.explanationText}>
               <p className={styles.explanationMeaning}>{shownExplanation.meaning}</p>
-              <p>{shownExplanation.daily}</p>
+              {shownExplanation.daily.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
             </div>
           )}
         </div>

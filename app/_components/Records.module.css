@@ -151,6 +151,10 @@
   color: var(--ink-soft);
 }
 
+.explanationText p + p {
+  margin-top: 6px;
+}
+
 .explanationMeaning {
   color: var(--ink);
 }
