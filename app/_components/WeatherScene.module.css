@@ -1,0 +1,153 @@
+.scene {
+  position: relative;
+  height: clamp(400px, 54svh, 500px);
+  overflow: hidden;
+  color: #fff;
+  background: linear-gradient(180deg, #8d9aa6 0%, #c9ced2 100%);
+}
+
+.placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.status {
+  font-size: 14px;
+  letter-spacing: 0.08em;
+}
+
+.retry {
+  font: inherit;
+  font-size: 13px;
+  color: #fff;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 999px;
+  padding: 6px 18px;
+}
+
+.background {
+  object-fit: cover;
+}
+
+.character {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 56%;
+  height: 86%;
+}
+
+.characterImage {
+  object-fit: contain;
+  object-position: right bottom;
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.28) 0%, rgba(0, 0, 0, 0) 22%),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.22) 0%, rgba(0, 0, 0, 0) 55%);
+}
+
+.top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 18px 22px 0;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+}
+
+.date {
+  font-family: var(--font-mincho);
+  font-size: 16px;
+}
+
+.weekday {
+  font-size: 13px;
+}
+
+.place {
+  text-align: right;
+}
+
+.fallbackNote {
+  margin-top: 4px;
+  font-size: 11px;
+  opacity: 0.9;
+}
+
+.reading {
+  position: absolute;
+  left: 22px;
+  bottom: 26px;
+  width: 52%;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.3);
+}
+
+.temperature {
+  font-family: var(--font-mincho);
+  font-weight: 400;
+  font-size: 128px;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  font-feature-settings: "palt";
+}
+
+.degree {
+  font-size: 0.55em;
+  vertical-align: 0.65em;
+  margin-left: 0.04em;
+}
+
+.range {
+  margin-top: 10px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  opacity: 0.92;
+}
+
+.commute {
+  margin-top: 18px;
+  display: grid;
+  gap: 8px;
+}
+
+.commuteRow {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+
+.commuteLabel {
+  opacity: 0.9;
+}
+
+.commuteTime {
+  font-variant-numeric: tabular-nums;
+}
+
+.commuteRule {
+  flex: 1;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.7);
+  transform: translateY(-4px);
+  min-width: 16px;
+}
+
+.commuteTemp {
+  font-family: var(--font-mincho);
+  font-size: 20px;
+}

@@ -1,0 +1,170 @@
+import { connection } from "next/server";
+import {
+  HRV_BASELINE_DAYS,
+  HRV_BASELINE_MIN_SAMPLES,
+  WALK_WINDOWS,
+} from "./config";
+import { db, MissingDatabaseConfig, numberOrNull, stringOrNull } from "./db";
+import { addDays, parseInstant, userClock, userDate } from "./time";
+
+export type SleepNight = {
+  readonly date: string;
+  readonly start: Date | null;
+  readonly end: Date | null;
+  readonly minutesAsleep: number | null;
+  readonly minutesInSleepPeriod: number | null;
+  readonly stages: {
+    readonly light: number;
+    readonly deep: number;
+    readonly rem: number;
+  } | null;
+};
+
+export type Hrv =
+  | { readonly kind: "missing" }
+  | { readonly kind: "absolute"; readonly ms: number; readonly samples: number }
+  | {
+      readonly kind: "relative";
+      readonly ms: number;
+      readonly baselineMs: number;
+      readonly samples: number;
+    };
+
+export type NightMetrics = {
+  readonly hrv: Hrv;
+  readonly restingHr: number | null;
+  readonly spo2Avg: number | null;
+};
+
+export type WalkWindow = keyof typeof WALK_WINDOWS;
+export const WALK_WINDOW_KEYS: readonly WalkWindow[] = ["lunch", "evening"];
+
+export type Walking = {
+  readonly date: string;
+  readonly steps: number | null;
+  /** Minutes per window; null when no WALKING session started in it. */
+  readonly minutes: Readonly<Record<WalkWindow, number | null>>;
+};
+
+export type MorningData =
+  | {
+      readonly kind: "ok";
+      readonly today: string;
+      readonly sleep: SleepNight | null;
+      readonly metrics: NightMetrics | null;
+      readonly walking: Walking;
+    }
+  | { readonly kind: "unavailable"; readonly reason: "config" | "query" };
+
+async function latestMainSleep(): Promise<SleepNight | null> {
+  const { rows } = await db().execute(
+    `SELECT date, start_time, end_time, minutes_asleep, minutes_in_sleep_period,
+            minutes_light, minutes_deep, minutes_rem
+       FROM sleep_sessions
+      WHERE main_sleep = 1
+      ORDER BY date DESC, end_time DESC
+      LIMIT 1`,
+  );
+  const row = rows[0];
+  const date = row ? stringOrNull(row, "date") : null;
+  if (!row || !date) return null;
+  const light = numberOrNull(row, "minutes_light");
+  const deep = numberOrNull(row, "minutes_deep");
+  const rem = numberOrNull(row, "minutes_rem");
+  return {
+    date,
+    start: parseInstant(stringOrNull(row, "start_time")),
+    end: parseInstant(stringOrNull(row, "end_time")),
+    minutesAsleep: numberOrNull(row, "minutes_asleep"),
+    minutesInSleepPeriod: numberOrNull(row, "minutes_in_sleep_period"),
+    stages:
+      light !== null && deep !== null && rem !== null && light + deep + rem > 0
+        ? { light, deep, rem }
+        : null,
+  };
+}
+
+async function nightMetrics(date: string): Promise<NightMetrics> {
+  const [day, baseline] = await Promise.all([
+    db().execute({
+      sql: "SELECT hrv_avg_ms, resting_hr, spo2_avg FROM daily_metrics WHERE date = ?",
+      args: [date],
+    }),
+    db().execute({
+      sql: `SELECT hrv_avg_ms FROM daily_metrics
+             WHERE date >= ? AND date < ? AND hrv_avg_ms IS NOT NULL`,
+      args: [addDays(date, -HRV_BASELINE_DAYS), date],
+    }),
+  ]);
+  const row = day.rows[0];
+  const hrvMs = row ? numberOrNull(row, "hrv_avg_ms") : null;
+  const history = baseline.rows.flatMap((r) => {
+    const v = numberOrNull(r, "hrv_avg_ms");
+    return v === null ? [] : [v];
+  });
+  let hrv: Hrv = { kind: "missing" };
+  if (hrvMs !== null) {
+    hrv =
+      history.length >= HRV_BASELINE_MIN_SAMPLES
+        ? {
+            kind: "relative",
+            ms: hrvMs,
+            baselineMs: history.reduce((a, b) => a + b, 0) / history.length,
+            samples: history.length,
+          }
+        : { kind: "absolute", ms: hrvMs, samples: history.length };
+  }
+  return {
+    hrv,
+    restingHr: row ? numberOrNull(row, "resting_hr") : null,
+    spo2Avg: row ? numberOrNull(row, "spo2_avg") : null,
+  };
+}
+
+function walkWindow(start: Date): WalkWindow | null {
+  const { hour } = userClock(start);
+  return (
+    WALK_WINDOW_KEYS.find(
+      (key) => hour >= WALK_WINDOWS[key].fromHour && hour < WALK_WINDOWS[key].toHour,
+    ) ?? null
+  );
+}
+
+async function walking(date: string): Promise<Walking> {
+  const [steps, sessions] = await Promise.all([
+    db().execute({ sql: "SELECT steps FROM daily_metrics WHERE date = ?", args: [date] }),
+    db().execute({
+      sql: `SELECT start_time, duration_sec FROM exercises
+             WHERE date = ? AND exercise_type = 'WALKING'`,
+      args: [date],
+    }),
+  ]);
+  const minutes: Record<WalkWindow, number | null> = { lunch: null, evening: null };
+  for (const row of sessions.rows) {
+    const start = parseInstant(stringOrNull(row, "start_time"));
+    const seconds = numberOrNull(row, "duration_sec");
+    const window = start ? walkWindow(start) : null;
+    if (window === null || seconds === null) continue;
+    minutes[window] = (minutes[window] ?? 0) + seconds / 60;
+  }
+  const stepsRow = steps.rows[0];
+  return { date, steps: stepsRow ? numberOrNull(stepsRow, "steps") : null, minutes };
+}
+
+export async function loadMorningData(): Promise<MorningData> {
+  await connection();
+  const today = userDate(new Date());
+  try {
+    const [sleep, walk] = await Promise.all([latestMainSleep(), walking(addDays(today, -1))]);
+    const metrics = sleep ? await nightMetrics(sleep.date) : null;
+    return { kind: "ok", today, sleep, metrics, walking: walk };
+  } catch (error) {
+    if (error instanceof MissingDatabaseConfig) {
+      console.error("[morning-data] TURSO_DATABASE_URL is not set");
+      return { kind: "unavailable", reason: "config" };
+    }
+    const code = error instanceof Error && "code" in error ? String(error.code) : "unknown";
+    console.error(`[morning-data] Turso query failed (code: ${code})`);
+    return { kind: "unavailable", reason: "query" };
+  }
+}
