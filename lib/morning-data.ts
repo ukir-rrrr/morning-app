@@ -50,6 +50,28 @@ export type NightMetrics = {
 export type WalkWindow = keyof typeof WALK_WINDOWS;
 export const WALK_WINDOW_KEYS: readonly WalkWindow[] = ["lunch", "evening"];
 
+export type WeeklySleepExtremum = {
+  readonly date: string;
+  readonly minutes: number;
+};
+
+export type WeeklySleep = {
+  readonly startDate: string;
+  readonly endDate: string;
+  readonly days: number;
+  readonly avgAsleepMinutes: number | null;
+  readonly avgBedtime: { readonly hour: number; readonly minute: number } | null;
+  readonly avgWakeTime: { readonly hour: number; readonly minute: number } | null;
+  readonly avgEfficiency: number | null;
+  readonly avgDeepMinutes: number | null;
+  readonly avgRemMinutes: number | null;
+  readonly avgHrvMs: number | null;
+  readonly avgRestingHr: number | null;
+  readonly longest: WeeklySleepExtremum | null;
+  readonly shortest: WeeklySleepExtremum | null;
+  readonly analysis: readonly string[];
+};
+
 export type Walking = {
   readonly date: string;
   readonly steps: number | null;
@@ -64,6 +86,7 @@ export type MorningData =
       readonly sleep: SleepNight | null;
       readonly metrics: NightMetrics | null;
       readonly walking: Walking;
+      readonly weeklySleep: WeeklySleep | null;
     }
   | { readonly kind: "unavailable"; readonly reason: "config" | "query" };
 
@@ -122,6 +145,186 @@ async function latestMainSleep(): Promise<SleepNight | null> {
         ? { light, deep, rem }
         : null,
     stageSegments: parseStageSegments(stringOrNull(row, "stages_json")),
+  };
+}
+
+function average(values: readonly number[]): number | null {
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+}
+
+function clockMinutes(instant: Date): number {
+  const { hour, minute } = userClock(instant);
+  return hour * 60 + minute;
+}
+
+function averageBedtime(instants: readonly Date[]): { hour: number; minute: number } | null {
+  if (!instants.length) return null;
+  const values = instants.map((instant) => {
+    const minutes = clockMinutes(instant);
+    return minutes < 12 * 60 ? minutes + 24 * 60 : minutes;
+  });
+  const mean = Math.round(average(values) ?? 0) % (24 * 60);
+  return { hour: Math.floor(mean / 60), minute: mean % 60 };
+}
+
+function averageClock(instants: readonly Date[]): { hour: number; minute: number } | null {
+  if (!instants.length) return null;
+  const mean = Math.round(average(instants.map(clockMinutes)) ?? 0);
+  return { hour: Math.floor(mean / 60), minute: mean % 60 };
+}
+
+function formatMinutesJA(minutes: number): string {
+  const total = Math.round(minutes);
+  return `${Math.floor(total / 60)}時間${total % 60}分`;
+}
+
+type WeeklyNight = {
+  readonly date: string;
+  readonly start: Date | null;
+  readonly end: Date | null;
+  readonly asleep: number | null;
+  readonly inPeriod: number | null;
+  readonly deep: number | null;
+  readonly rem: number | null;
+  readonly hrv: number | null;
+  readonly restingHr: number | null;
+};
+
+function weeklyAnalysis(nights: readonly WeeklyNight[], avgAsleep: number | null): string[] {
+  const sentences: string[] = [];
+  if (avgAsleep !== null) {
+    const diff = avgAsleep - 7 * 60;
+    if (Math.abs(diff) < 30) {
+      sentences.push(`平均睡眠時間は${formatMinutesJA(avgAsleep)}で、7時間に近い1週間でした。`);
+    } else {
+      sentences.push(
+        `平均睡眠時間は${formatMinutesJA(avgAsleep)}で、7時間より${formatMinutesJA(Math.abs(diff))}${diff > 0 ? "長め" : "短め"}でした。`,
+      );
+    }
+  }
+  const asleepNights = nights.filter((n) => n.asleep !== null);
+  const shortNights = asleepNights.filter((n) => (n.asleep ?? 0) < 5.5 * 60);
+  const otherNights = asleepNights.filter((n) => (n.asleep ?? 0) >= 5.5 * 60);
+  const remRatio = (rows: readonly WeeklyNight[]) => {
+    const deep = average(rows.flatMap((n) => (n.deep === null ? [] : [n.deep])));
+    const rem = average(rows.flatMap((n) => (n.rem === null ? [] : [n.rem])));
+    return deep !== null && rem !== null && deep + rem > 0 ? rem / (deep + rem) : null;
+  };
+  const shortRem = remRatio(shortNights);
+  const otherRem = remRatio(otherNights);
+  if (shortNights.length && shortRem !== null && otherRem !== null && otherRem - shortRem >= 0.05) {
+    sentences.push(
+      `5時間半未満の夜は${shortNights.length}日あり、その夜はレム睡眠の削られ方が大きい傾向がありました。`,
+    );
+  } else if (shortNights.length) {
+    sentences.push(`5時間半未満の夜は${shortNights.length}日ありました。`);
+  }
+  const weekday = asleepNights.filter((n) => {
+    const day = new Date(`${n.date}T00:00:00Z`).getUTCDay();
+    return day >= 1 && day <= 5;
+  });
+  const weekend = asleepNights.filter((n) => {
+    const day = new Date(`${n.date}T00:00:00Z`).getUTCDay();
+    return day === 0 || day === 6;
+  });
+  const weekdayAvg = average(weekday.flatMap((n) => (n.asleep === null ? [] : [n.asleep])));
+  const weekendAvg = average(weekend.flatMap((n) => (n.asleep === null ? [] : [n.asleep])));
+  if (weekdayAvg !== null && weekendAvg !== null && Math.abs(weekendAvg - weekdayAvg) >= 20) {
+    sentences.push(
+      `週末の平均睡眠は平日より${formatMinutesJA(Math.abs(weekendAvg - weekdayAvg))}${weekendAvg > weekdayAvg ? "長い" : "短い"}傾向がありました。`,
+    );
+  }
+  const hrvValues = nights.flatMap((n) => (n.hrv === null ? [] : [n.hrv]));
+  if (hrvValues.length >= 5) {
+    const first = average(hrvValues.slice(0, 3));
+    const last = average(hrvValues.slice(-3));
+    if (first !== null && last !== null && Math.abs(last - first) >= 3) {
+      sentences.push(
+        `HRVは週の後半3日の平均が前半3日より${Math.round(Math.abs(last - first))}ms${last > first ? "高め" : "低め"}でした。`,
+      );
+    }
+  }
+  if (sentences.length < 2 && asleepNights.length >= 2) {
+    const longest = asleepNights.reduce((a, b) => ((a.asleep ?? 0) > (b.asleep ?? 0) ? a : b));
+    const shortest = asleepNights.reduce((a, b) => ((a.asleep ?? 0) < (b.asleep ?? 0) ? a : b));
+    sentences.push(
+      `最も長い夜は${formatMinutesJA(longest.asleep ?? 0)}、最も短い夜は${formatMinutesJA(shortest.asleep ?? 0)}でした。`,
+    );
+  }
+  return sentences.slice(0, 4);
+}
+
+async function weeklySleep(endDate: string): Promise<WeeklySleep | null> {
+  const startDate = addDays(endDate, -6);
+  const [sleepRows, metricRows] = await Promise.all([
+    db().execute({
+      sql: `SELECT date, start_time, end_time, minutes_asleep, minutes_in_sleep_period,
+                   minutes_deep, minutes_rem
+              FROM sleep_sessions
+             WHERE main_sleep = 1 AND date >= ? AND date <= ?
+             ORDER BY date, end_time`,
+      args: [startDate, endDate],
+    }),
+    db().execute({
+      sql: "SELECT date, hrv_avg_ms, resting_hr FROM daily_metrics WHERE date >= ? AND date <= ?",
+      args: [startDate, endDate],
+    }),
+  ]);
+  const byDate = new Map<string, Row>();
+  for (const row of sleepRows.rows) {
+    const date = stringOrNull(row, "date");
+    if (date) byDate.set(date, row);
+  }
+  const metricsByDate = new Map(
+    metricRows.rows.flatMap((row) => {
+      const date = stringOrNull(row, "date");
+      return date ? [[date, row] as const] : [];
+    }),
+  );
+  const nights = [...byDate.values()].flatMap((row): WeeklyNight[] => {
+    const date = stringOrNull(row, "date");
+    if (!date) return [];
+    const metric = metricsByDate.get(date);
+    return [{
+      date,
+      start: parseInstant(stringOrNull(row, "start_time")),
+      end: parseInstant(stringOrNull(row, "end_time")),
+      asleep: numberOrNull(row, "minutes_asleep"),
+      inPeriod: numberOrNull(row, "minutes_in_sleep_period"),
+      deep: numberOrNull(row, "minutes_deep"),
+      rem: numberOrNull(row, "minutes_rem"),
+      hrv: metric ? numberOrNull(metric, "hrv_avg_ms") : null,
+      restingHr: metric ? numberOrNull(metric, "resting_hr") : null,
+    }];
+  }).sort((a, b) => a.date.localeCompare(b.date));
+  if (!nights.length) return null;
+  const asleepValues = nights.flatMap((n) => (n.asleep === null ? [] : [n.asleep]));
+  const efficiencies = nights.flatMap((n) =>
+    n.asleep !== null && n.inPeriod ? [n.asleep / n.inPeriod] : [],
+  );
+  const asleepNights = nights.filter((n) => n.asleep !== null);
+  const longest = asleepNights.length
+    ? asleepNights.reduce((a, b) => ((a.asleep ?? 0) > (b.asleep ?? 0) ? a : b))
+    : null;
+  const shortest = asleepNights.length
+    ? asleepNights.reduce((a, b) => ((a.asleep ?? 0) < (b.asleep ?? 0) ? a : b))
+    : null;
+  const avgAsleep = average(asleepValues);
+  return {
+    startDate,
+    endDate,
+    days: nights.length,
+    avgAsleepMinutes: avgAsleep,
+    avgBedtime: averageBedtime(nights.flatMap((n) => (n.start ? [n.start] : []))),
+    avgWakeTime: averageClock(nights.flatMap((n) => (n.end ? [n.end] : []))),
+    avgEfficiency: efficiencies.length ? Math.round((average(efficiencies) ?? 0) * 100) : null,
+    avgDeepMinutes: average(nights.flatMap((n) => (n.deep === null ? [] : [n.deep]))),
+    avgRemMinutes: average(nights.flatMap((n) => (n.rem === null ? [] : [n.rem]))),
+    avgHrvMs: average(nights.flatMap((n) => (n.hrv === null ? [] : [n.hrv]))),
+    avgRestingHr: average(nights.flatMap((n) => (n.restingHr === null ? [] : [n.restingHr]))),
+    longest: longest?.asleep != null ? { date: longest.date, minutes: longest.asleep } : null,
+    shortest: shortest?.asleep != null ? { date: shortest.date, minutes: shortest.asleep } : null,
+    analysis: weeklyAnalysis(nights, avgAsleep),
   };
 }
 
@@ -198,7 +401,8 @@ export async function loadMorningData(): Promise<MorningData> {
   try {
     const [sleep, walk] = await Promise.all([latestMainSleep(), walking(addDays(today, -1))]);
     const metrics = sleep ? await nightMetrics(sleep.date) : null;
-    return { kind: "ok", today, sleep, metrics, walking: walk };
+    const weekly = sleep ? await weeklySleep(sleep.date) : null;
+    return { kind: "ok", today, sleep, metrics, walking: walk, weeklySleep: weekly };
   } catch (error) {
     if (error instanceof MissingDatabaseConfig) {
       console.error("[morning-data] TURSO_DATABASE_URL is not set");
