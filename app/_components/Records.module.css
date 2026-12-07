@@ -98,6 +98,74 @@
   font-variant-numeric: tabular-nums;
 }
 
+.statToggle {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 4px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  line-height: 1;
+}
+
+.statToggle:hover {
+  color: var(--ink-soft);
+}
+
+.statToggleIcon {
+  display: inline-block;
+  transition: transform 180ms ease;
+}
+
+.statToggleOpen {
+  transform: rotate(180deg);
+}
+
+.explanationShell {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 240ms ease,
+    opacity 180ms ease;
+}
+
+.explanationShellOpen {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.explanationInner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.explanationText {
+  padding-top: 14px;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--ink-soft);
+}
+
+.explanationText p + p {
+  margin-top: 6px;
+}
+
+.explanationMeaning {
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .statToggleIcon,
+  .explanationShell {
+    transition: none;
+  }
+}
+
 .stageGraph {
   margin-top: 18px;
 }
@@ -438,6 +506,11 @@
   .legend {
     gap: 24px;
     margin-top: 12px;
+    font-size: 13px;
+  }
+
+  .explanationText {
+    padding-top: 18px;
     font-size: 13px;
   }
 
