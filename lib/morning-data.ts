@@ -135,15 +135,15 @@ async function walking(date: string): Promise<Walking> {
     db().execute({ sql: "SELECT steps FROM daily_metrics WHERE date = ?", args: [date] }),
     db().execute({
       sql: `SELECT start_time, duration_sec FROM exercises
-             WHERE date = ? AND exercise_type = 'WALKING'`,
-      args: [date],
+             WHERE date BETWEEN ? AND ? AND exercise_type = 'WALKING'`,
+      args: [addDays(date, -1), addDays(date, 1)],
     }),
   ]);
   const minutes: Record<WalkWindow, number | null> = { lunch: null, evening: null };
   for (const row of sessions.rows) {
     const start = parseInstant(stringOrNull(row, "start_time"));
     const seconds = numberOrNull(row, "duration_sec");
-    const window = start ? walkWindow(start) : null;
+    const window = start && userDate(start) === date ? walkWindow(start) : null;
     if (window === null || seconds === null) continue;
     minutes[window] = (minutes[window] ?? 0) + seconds / 60;
   }
