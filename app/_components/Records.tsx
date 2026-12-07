@@ -8,6 +8,7 @@ import {
   type Walking,
 } from "@/lib/morning-data";
 import { formatClock, formatMonthDay, userClock } from "@/lib/time";
+import SleepStats, { type MetricExplanation } from "./SleepStats";
 import styles from "./Records.module.css";
 
 function Missing({ label = "データなし" }: { label?: string }) {
@@ -64,39 +65,61 @@ function StageBar({ stages }: { stages: NonNullable<SleepNight["stages"]> }) {
   );
 }
 
-function HrvValue({ hrv }: { hrv: Hrv }) {
-  switch (hrv.kind) {
-    case "missing":
-      return <Missing />;
-    case "absolute":
-      return (
-        <>
-          <p className={styles.statValue}>
-            {Math.round(hrv.ms)}
-            <span className={styles.statUnit}>ms</span>
-          </p>
-          <p className={styles.statNote}>平常値は記録{hrv.samples}日分で未算出</p>
-        </>
-      );
-    case "relative": {
-      const diff = Math.round(hrv.ms - hrv.baselineMs);
-      const sign = diff > 0 ? "+" : diff < 0 ? "−" : "±";
-      return (
-        <>
-          <p className={styles.statValue}>
-            {sign}
-            {Math.abs(diff)}
-            <span className={styles.statUnit}>ms</span>
-          </p>
-          <p className={styles.statNote}>平常 {Math.round(hrv.baselineMs)}ms</p>
-        </>
-      );
-    }
-    default: {
-      const exhaustive: never = hrv;
-      return exhaustive;
-    }
+function efficiencyExplanation(sleep: SleepNight): MetricExplanation | null {
+  const clockMinutes =
+    sleep.start && sleep.end
+      ? Math.round((sleep.end.getTime() - sleep.start.getTime()) / 60000)
+      : null;
+  const inBed = clockMinutes ?? sleep.minutesInSleepPeriod;
+  if (sleep.minutesAsleep === null || !inBed) return null;
+  const asleep = sleep.minutesAsleep;
+  const awake = sleep.minutesAwake ?? Math.max(inBed - asleep, 0);
+  const awakening =
+    awake === 0
+      ? "途中の覚醒はありませんでした"
+      : awake <= 20
+        ? `途中の覚醒は${awake}分だけでした`
+        : `途中の覚醒は${awake}分ありました`;
+  return {
+    meaning: "ベッドにいた時間のうち、実際に眠っていた割合",
+    daily: `ベッドにいた${inBed}分のうち${asleep}分が睡眠で、${awakening}。`,
+  };
+}
+
+function hrvExplanation(hrv: Hrv): MetricExplanation | null {
+  if (hrv.kind === "missing") return null;
+  const meaning = "心拍の間隔のゆらぎで、体の回復の目安。高めの日は回復寄りとされます";
+  if (hrv.kind === "absolute") {
+    return {
+      meaning,
+      daily: `今朝は${Math.round(hrv.ms)}msです。平常値は記録${hrv.samples}日分のため未算出です。`,
+    };
   }
+  const diff = hrv.ms - hrv.baselineMs;
+  const relation = diff >= 3 ? "高め" : diff <= -3 ? "低め" : "ほぼ平常";
+  return {
+    meaning,
+    daily: `平常${Math.round(hrv.baselineMs)}msに対して今朝は${Math.round(hrv.ms)}msと${relation}です。`,
+  };
+}
+
+function restingHrExplanation(metrics: NightMetrics | null): MetricExplanation | null {
+  if (metrics?.restingHr == null) return null;
+  const meaning = "眠っている間などの安静時の心拍数で、低めが心肺の負担が少ない目安とされます";
+  const value = metrics.restingHr;
+  const baseline = metrics.restingHrBaseline;
+  if (baseline.kind === "insufficient") {
+    return {
+      meaning,
+      daily: `今朝は${value}bpmです。平常値は記録${baseline.samples}日分のため未算出です。`,
+    };
+  }
+  const diff = value - baseline.average;
+  const relation = diff >= 2 ? "高め" : diff <= -2 ? "低め" : "ほぼ平常";
+  return {
+    meaning,
+    daily: `平常${Math.round(baseline.average)}bpmに対して今朝は${value}bpmと${relation}です。`,
+  };
 }
 
 function SleepSection({
@@ -155,40 +178,16 @@ function SleepSection({
         </p>
       )}
 
-      <dl className={styles.stats}>
-        <div>
-          <dt>効率</dt>
-          <dd>
-            {efficiency !== null ? (
-              <p className={styles.statValue}>
-                {efficiency}
-                <span className={styles.statUnit}>%</span>
-              </p>
-            ) : (
-              <Missing />
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>HRV</dt>
-          <dd>
-            <HrvValue hrv={metrics?.hrv ?? { kind: "missing" }} />
-          </dd>
-        </div>
-        <div>
-          <dt>安静時心拍</dt>
-          <dd>
-            {metrics?.restingHr != null ? (
-              <p className={styles.statValue}>
-                {metrics.restingHr}
-                <span className={styles.statUnit}>bpm</span>
-              </p>
-            ) : (
-              <Missing />
-            )}
-          </dd>
-        </div>
-      </dl>
+      <SleepStats
+        efficiency={efficiency}
+        hrv={metrics?.hrv ?? { kind: "missing" }}
+        restingHr={metrics?.restingHr ?? null}
+        explanations={{
+          efficiency: efficiencyExplanation(sleep),
+          hrv: hrvExplanation(metrics?.hrv ?? { kind: "missing" }),
+          restingHr: restingHrExplanation(metrics),
+        }}
+      />
     </section>
   );
 }

@@ -1,0 +1,155 @@
+"use client";
+
+import { useId, useState, type ReactNode } from "react";
+import type { Hrv } from "@/lib/morning-data";
+import styles from "./Records.module.css";
+
+type MetricKey = "efficiency" | "hrv" | "restingHr";
+
+export type MetricExplanation = {
+  readonly meaning: string;
+  readonly daily: string;
+};
+
+function Missing({ label = "データなし" }: { label?: string }) {
+  return <span className={styles.missing}>{label}</span>;
+}
+
+function HrvValue({ hrv }: { hrv: Hrv }) {
+  switch (hrv.kind) {
+    case "missing":
+      return <Missing />;
+    case "absolute":
+      return (
+        <>
+          <p className={styles.statValue}>
+            {Math.round(hrv.ms)}
+            <span className={styles.statUnit}>ms</span>
+          </p>
+          <p className={styles.statNote}>平常値は記録{hrv.samples}日分で未算出</p>
+        </>
+      );
+    case "relative": {
+      const diff = Math.round(hrv.ms - hrv.baselineMs);
+      const sign = diff > 0 ? "+" : diff < 0 ? "−" : "±";
+      return (
+        <>
+          <p className={styles.statValue}>
+            {sign}
+            {Math.abs(diff)}
+            <span className={styles.statUnit}>ms</span>
+          </p>
+          <p className={styles.statNote}>平常 {Math.round(hrv.baselineMs)}ms</p>
+        </>
+      );
+    }
+    default: {
+      const exhaustive: never = hrv;
+      return exhaustive;
+    }
+  }
+}
+
+export default function SleepStats({
+  efficiency,
+  hrv,
+  restingHr,
+  explanations,
+}: {
+  readonly efficiency: number | null;
+  readonly hrv: Hrv;
+  readonly restingHr: number | null;
+  readonly explanations: Readonly<Record<MetricKey, MetricExplanation | null>>;
+}) {
+  const [openMetric, setOpenMetric] = useState<MetricKey | null>(null);
+  const [lastMetric, setLastMetric] = useState<MetricKey>("efficiency");
+  const explanationId = useId();
+  const metrics: readonly {
+    readonly key: MetricKey;
+    readonly label: string;
+    readonly value: ReactNode;
+  }[] = [
+    {
+      key: "efficiency",
+      label: "効率",
+      value:
+        efficiency !== null ? (
+          <p className={styles.statValue}>
+            {efficiency}
+            <span className={styles.statUnit}>%</span>
+          </p>
+        ) : (
+          <Missing />
+        ),
+    },
+    { key: "hrv", label: "HRV", value: <HrvValue hrv={hrv} /> },
+    {
+      key: "restingHr",
+      label: "安静時心拍",
+      value:
+        restingHr !== null ? (
+          <p className={styles.statValue}>
+            {restingHr}
+            <span className={styles.statUnit}>bpm</span>
+          </p>
+        ) : (
+          <Missing />
+        ),
+    },
+  ];
+  const shownMetric = openMetric ?? lastMetric;
+  const shownExplanation = explanations[shownMetric];
+  const isOpen = openMetric !== null;
+
+  return (
+    <div className={styles.sleepStats}>
+      <dl className={styles.stats}>
+        {metrics.map(({ key, label, value }) => {
+          const explanation = explanations[key];
+          const expanded = openMetric === key;
+          return (
+            <div key={key}>
+              <dt>{label}</dt>
+              <dd>
+                {value}
+                {explanation && (
+                  <button
+                    type="button"
+                    className={styles.statToggle}
+                    aria-expanded={expanded}
+                    aria-controls={explanationId}
+                    aria-label={`${label}の説明を${expanded ? "閉じる" : "開く"}`}
+                    onClick={() => {
+                      setLastMetric(key);
+                      setOpenMetric(expanded ? null : key);
+                    }}
+                  >
+                    <span
+                      className={`${styles.statToggleIcon} ${expanded ? styles.statToggleOpen : ""}`}
+                      aria-hidden
+                    >
+                      ▼
+                    </span>
+                  </button>
+                )}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+      <div
+        className={`${styles.explanationShell} ${isOpen ? styles.explanationShellOpen : ""}`}
+        aria-hidden={!isOpen}
+      >
+        <div className={styles.explanationInner} id={explanationId}>
+          {shownExplanation && (
+            <div className={styles.explanationText}>
+              <p className={styles.explanationMeaning}>{shownExplanation.meaning}</p>
+              <p>{shownExplanation.daily}</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

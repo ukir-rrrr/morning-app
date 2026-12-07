@@ -14,6 +14,7 @@ export type SleepNight = {
   readonly end: Date | null;
   readonly minutesAsleep: number | null;
   readonly minutesInSleepPeriod: number | null;
+  readonly minutesAwake: number | null;
   readonly stages: {
     readonly light: number;
     readonly deep: number;
@@ -31,9 +32,14 @@ export type Hrv =
       readonly samples: number;
     };
 
+export type MetricBaseline =
+  | { readonly kind: "ready"; readonly average: number; readonly samples: number }
+  | { readonly kind: "insufficient"; readonly samples: number };
+
 export type NightMetrics = {
   readonly hrv: Hrv;
   readonly restingHr: number | null;
+  readonly restingHrBaseline: MetricBaseline;
   readonly spo2Avg: number | null;
 };
 
@@ -60,7 +66,7 @@ export type MorningData =
 async function latestMainSleep(): Promise<SleepNight | null> {
   const { rows } = await db().execute(
     `SELECT date, start_time, end_time, minutes_asleep, minutes_in_sleep_period,
-            minutes_light, minutes_deep, minutes_rem
+            minutes_awake, minutes_light, minutes_deep, minutes_rem
        FROM sleep_sessions
       WHERE main_sleep = 1
         AND date = (SELECT MAX(date) FROM sleep_sessions WHERE main_sleep = 1)`,
@@ -81,6 +87,7 @@ async function latestMainSleep(): Promise<SleepNight | null> {
     end: parseInstant(stringOrNull(row, "end_time")),
     minutesAsleep: numberOrNull(row, "minutes_asleep"),
     minutesInSleepPeriod: numberOrNull(row, "minutes_in_sleep_period"),
+    minutesAwake: numberOrNull(row, "minutes_awake"),
     stages:
       light !== null && deep !== null && rem !== null && light + deep + rem > 0
         ? { light, deep, rem }
@@ -95,8 +102,8 @@ async function nightMetrics(date: string): Promise<NightMetrics> {
       args: [date],
     }),
     db().execute({
-      sql: `SELECT hrv_avg_ms FROM daily_metrics
-             WHERE date >= ? AND date < ? AND hrv_avg_ms IS NOT NULL`,
+      sql: `SELECT hrv_avg_ms, resting_hr FROM daily_metrics
+             WHERE date >= ? AND date < ?`,
       args: [addDays(date, -HRV_BASELINE_DAYS), date],
     }),
   ]);
@@ -104,6 +111,10 @@ async function nightMetrics(date: string): Promise<NightMetrics> {
   const hrvMs = row ? numberOrNull(row, "hrv_avg_ms") : null;
   const history = baseline.rows.flatMap((r) => {
     const v = numberOrNull(r, "hrv_avg_ms");
+    return v === null ? [] : [v];
+  });
+  const restingHistory = baseline.rows.flatMap((r) => {
+    const v = numberOrNull(r, "resting_hr");
     return v === null ? [] : [v];
   });
   let hrv: Hrv = { kind: "missing" };
@@ -118,9 +129,18 @@ async function nightMetrics(date: string): Promise<NightMetrics> {
           }
         : { kind: "absolute", ms: hrvMs, samples: history.length };
   }
+  const restingHrBaseline: MetricBaseline =
+    restingHistory.length >= HRV_BASELINE_MIN_SAMPLES
+      ? {
+          kind: "ready",
+          average: restingHistory.reduce((a, b) => a + b, 0) / restingHistory.length,
+          samples: restingHistory.length,
+        }
+      : { kind: "insufficient", samples: restingHistory.length };
   return {
     hrv,
     restingHr: row ? numberOrNull(row, "resting_hr") : null,
+    restingHrBaseline,
     spo2Avg: row ? numberOrNull(row, "spo2_avg") : null,
   };
 }
