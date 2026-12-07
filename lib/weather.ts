@@ -19,13 +19,9 @@ export const WEATHER_LABEL: Record<WeatherKind, string> = {
   thunder: "雷雨",
 };
 
-export function isWinterMonth(month: number): boolean {
-  return month === 12 || month <= 2;
-}
-
-export function backgroundPath(kind: WeatherKind, month: number): string {
+export function backgroundPath(kind: WeatherKind, representativeTemperature: number): string {
   if (kind === "snow" || kind === "thunder") return `/assets/backgrounds/bg-${kind}.png`;
-  const season = isWinterMonth(month) ? "winter" : "green";
+  const season = representativeTemperature < 5 ? "winter" : "green";
   return `/assets/backgrounds/bg-${kind}-${season}.png`;
 }
 

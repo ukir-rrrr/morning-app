@@ -158,7 +158,7 @@ export default function WeatherScene() {
   return (
     <section className={styles.scene} aria-label="今日の天気">
       <Image
-        src={backgroundPath(kind, month)}
+        src={backgroundPath(kind, departTemp ?? forecast.currentTemperature)}
         alt=""
         fill
         priority
