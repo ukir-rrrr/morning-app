@@ -157,19 +157,20 @@ function clockMinutes(instant: Date): number {
   return hour * 60 + minute;
 }
 
-function averageBedtime(instants: readonly Date[]): { hour: number; minute: number } | null {
-  if (!instants.length) return null;
-  const values = instants.map((instant) => {
-    const minutes = clockMinutes(instant);
-    return minutes < 12 * 60 ? minutes + 24 * 60 : minutes;
-  });
-  const mean = Math.round(average(values) ?? 0) % (24 * 60);
-  return { hour: Math.floor(mean / 60), minute: mean % 60 };
-}
-
 function averageClock(instants: readonly Date[]): { hour: number; minute: number } | null {
   if (!instants.length) return null;
-  const mean = Math.round(average(instants.map(clockMinutes)) ?? 0);
+  let x = 0;
+  let y = 0;
+  for (const instant of instants) {
+    const angle = (clockMinutes(instant) / (24 * 60)) * 2 * Math.PI;
+    x += Math.cos(angle);
+    y += Math.sin(angle);
+  }
+  x /= instants.length;
+  y /= instants.length;
+  if (Math.hypot(x, y) < 0.1) return null;
+  const angle = Math.atan2(y, x);
+  const mean = Math.round((((angle / (2 * Math.PI)) % 1) + 1) % 1 * 24 * 60) % (24 * 60);
   return { hour: Math.floor(mean / 60), minute: mean % 60 };
 }
 
@@ -316,7 +317,7 @@ async function weeklySleep(endDate: string): Promise<WeeklySleep | null> {
     endDate,
     days: nights.length,
     avgAsleepMinutes: avgAsleep,
-    avgBedtime: averageBedtime(nights.flatMap((n) => (n.start ? [n.start] : []))),
+    avgBedtime: averageClock(nights.flatMap((n) => (n.start ? [n.start] : []))),
     avgWakeTime: averageClock(nights.flatMap((n) => (n.end ? [n.end] : []))),
     avgEfficiency: efficiencies.length ? Math.round((average(efficiencies) ?? 0) * 100) : null,
     avgDeepMinutes: average(nights.flatMap((n) => (n.deep === null ? [] : [n.deep]))),
