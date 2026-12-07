@@ -2,7 +2,7 @@
 
 mod common;
 
-use morning_collector::health::models::ListDataPointsResponse;
+use morning_collector::health::models::{DailyRollUpResponse, ListDataPointsResponse};
 use morning_collector::mapping;
 
 const TZ: chrono_tz::Tz = chrono_tz::Asia::Tokyo;
@@ -190,4 +190,60 @@ fn exercise_unfiltered_page() {
 
     let bad = mapping::parse_exercise(&resp.data_points[2], TZ).unwrap_err();
     assert!(bad.reason.contains("activeDuration"), "{bad}");
+}
+
+#[test]
+fn daily_steps_rollup() {
+    let resp: DailyRollUpResponse =
+        serde_json::from_value(common::fixture("daily_steps_rollup.json")).unwrap();
+    assert_eq!(resp.rollup_data_points.len(), 3);
+    assert_eq!(resp.next_page_token, None);
+
+    let rows: Vec<_> = resp
+        .rollup_data_points
+        .iter()
+        .map(|p| mapping::parse_daily_steps(p).unwrap())
+        .collect();
+    assert_eq!(rows[0].date, "2026-11-22");
+    assert_eq!(rows[0].steps, Some(8421));
+    assert_eq!(rows[1].date, "2026-11-23");
+    assert_eq!(rows[1].steps, Some(10234));
+    // 歩数の無い日は値なしの行（書き込まない）
+    assert_eq!(rows[2].date, "2026-11-24");
+    assert!(rows[2].has_no_values());
+    assert_eq!(rows[0].resting_hr, None);
+}
+
+#[test]
+fn daily_steps_rollup_invalid_points() {
+    for (point, reason) in [
+        (
+            serde_json::json!({
+                "civilStartTime": { "date": { "year": 2026, "month": 11, "day": 22 } },
+                "steps": { "countSum": "-5" }
+            }),
+            "negative",
+        ),
+        (
+            serde_json::json!({
+                "civilStartTime": { "date": { "year": 2026, "month": 2, "day": 30 } },
+                "steps": { "countSum": "100" }
+            }),
+            "invalid calendar date",
+        ),
+        (
+            serde_json::json!({ "steps": { "countSum": "100" } }),
+            "civilStartTime",
+        ),
+        (
+            serde_json::json!({
+                "civilStartTime": { "date": { "year": 2026, "month": 11, "day": 22 } },
+                "steps": { "countSum": "12.5" }
+            }),
+            "integer",
+        ),
+    ] {
+        let err = mapping::parse_daily_steps(&point).unwrap_err();
+        assert!(err.reason.contains(reason), "{point}: {err}");
+    }
 }

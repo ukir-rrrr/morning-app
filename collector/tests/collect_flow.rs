@@ -108,6 +108,16 @@ async fn collects_validates_filters_and_upserts() {
         .mount(&server)
         .await;
 
+    // steps: dailyRollUp（POST）で範囲の日ごとの合計
+    Mock::given(method("POST"))
+        .and(path(format!("{}:dailyRollUp", dp_path("steps"))))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(common::fixture("daily_steps_rollup.json")),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
     let dir = tempfile::tempdir().unwrap();
     let writer = Writer::connect(
         &DatabaseTarget::Local {
@@ -135,8 +145,8 @@ async fn collects_validates_filters_and_upserts() {
         Summary {
             sleep_sessions: 2,
             exercises: 1,
-            // HRV 2 + SpO2 2 + 安静時心拍 1
-            daily_metrics: 5,
+            // HRV 2 + SpO2 2 + 安静時心拍 1 + 歩数 2（歩数の無い日は書かない）
+            daily_metrics: 7,
             // sleep 4 + exercise 1 + SpO2 2
             skipped: 7,
         }
@@ -154,9 +164,19 @@ async fn collects_validates_filters_and_upserts() {
     assert_eq!(
         query_strings(
             &writer,
-            "SELECT date || ':' || hrv_avg_ms || ':' || spo2_avg FROM daily_metrics ORDER BY date"
+            "SELECT date || ':' || hrv_avg_ms || ':' || spo2_avg FROM daily_metrics \
+             WHERE hrv_avg_ms IS NOT NULL ORDER BY date"
         )
         .await,
         vec!["2026-11-23:39.75:96.0", "2026-11-24:42.317:95.6"]
+    );
+    // 歩数は他の列と同じ日の行にまとまり、歩数の無い日（11/24）は NULL のまま
+    assert_eq!(
+        query_strings(
+            &writer,
+            "SELECT date || ':' || COALESCE(steps, 'NULL') FROM daily_metrics ORDER BY date"
+        )
+        .await,
+        vec!["2026-11-22:8421", "2026-11-23:10234", "2026-11-24:NULL"]
     );
 }

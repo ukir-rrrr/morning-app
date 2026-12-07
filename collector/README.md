@@ -82,9 +82,9 @@ Google API と Turso の TLS は、組み込みの公開ルート（webpki-roots
 | --- | --- | --- |
 | `sleep_sessions` | `point_name` | `sleep` |
 | `exercises` | `point_name` | `exercise` |
-| `daily_metrics` | `date` | `daily-heart-rate-variability` / `daily-oxygen-saturation` / `daily-resting-heart-rate` |
+| `daily_metrics` | `date` | `daily-heart-rate-variability` / `daily-oxygen-saturation` / `daily-resting-heart-rate` / `steps`（`dataPoints:dailyRollUp` の日ごとの合計） |
 
-`daily_metrics` は複数のデータ型から列ごとに埋まるため、upsert 時に NULL で既存値を上書きしません。`steps` 列の集計は次 PR 以降で実装します。
+`daily_metrics` は複数のデータ型から列ごとに埋まるため、upsert 時に NULL で既存値を上書きしません。`steps` は `POST /v4/users/me/dataTypes/steps/dataPoints:dailyRollUp`（`windowSizeDays=1`）の `steps.countSum` を、集計窓の開始日（`civilStartTime`）の行に入れます。1 リクエストの範囲上限（90 日）を超える期間は分割して取得します。歩数の無い日は書き込みません。必要なスコープは `exercise` と同じ `googlehealth.activity_and_fitness.readonly` です。
 
 ## 終了コード
 
