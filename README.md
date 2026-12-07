@@ -21,8 +21,6 @@ npm run lint
 | --- | --- |
 | `TURSO_DATABASE_URL` | 読み取り先。未設定なら睡眠・歩行欄に「データベースが設定されていません」を出す（`.env` は読まない） |
 | `TURSO_AUTH_TOKEN` | Turso の認証トークン |
-| `APP_PASSCODE` | 合言葉。設定時のみ入力画面を出す（未設定ならゲートなし）。照合はサーバー側で行い、正解後は発行時刻とその署名を httpOnly Cookie に 30 日保存する（期限はサーバー側でも確認）。同じ IP（`x-real-ip`、なければ `x-forwarded-for` の末尾）から続けて 5 回間違えると 60 秒受け付けない |
-| `APP_PASSCODE_SIGNING_KEY` | Cookie の署名鍵。未設定なら `APP_PASSCODE` を鍵に使う（ローカル開発用） |
 
 - 出発・帰宅時刻、フォールバック地点（前橋市）、歩行の昼/夕の時間帯などの定数は `lib/config.ts` にまとめています。
 - 背景・キャラ画像は `public/assets/`（`backgrounds/` `characters/` `characters-rain/`）を参照します。
