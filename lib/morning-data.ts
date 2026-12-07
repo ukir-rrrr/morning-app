@@ -7,6 +7,15 @@ import {
 } from "./config";
 import { db, MissingDatabaseConfig, numberOrNull, stringOrNull } from "./db";
 import { addDays, parseInstant, userClock, userDate } from "./time";
+import { isRecord } from "./weather";
+
+export type SleepStageType = "AWAKE" | "LIGHT" | "DEEP" | "REM";
+
+export type SleepStageSegment = {
+  readonly start: Date;
+  readonly end: Date;
+  readonly type: SleepStageType;
+};
 
 export type SleepNight = {
   readonly date: string;
@@ -20,6 +29,7 @@ export type SleepNight = {
     readonly deep: number;
     readonly rem: number;
   } | null;
+  readonly stageSegments: readonly SleepStageSegment[];
 };
 
 export type Hrv =
@@ -63,10 +73,36 @@ export type MorningData =
     }
   | { readonly kind: "unavailable"; readonly reason: "config" | "query" };
 
+function parseStageSegments(json: string | null): SleepStageSegment[] {
+  if (!json) return [];
+  let value: unknown;
+  try {
+    value = JSON.parse(json);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item): SleepStageSegment[] => {
+    if (!isRecord(item)) return [];
+    const { startTime, endTime, type } = item;
+    if (
+      typeof startTime !== "string" ||
+      typeof endTime !== "string" ||
+      (type !== "AWAKE" && type !== "LIGHT" && type !== "DEEP" && type !== "REM")
+    ) {
+      return [];
+    }
+    const start = parseInstant(startTime);
+    const end = parseInstant(endTime);
+    if (!start || !end || end <= start) return [];
+    return [{ start, end, type }];
+  }).sort((a, b) => a.start.getTime() - b.start.getTime());
+}
+
 async function latestMainSleep(): Promise<SleepNight | null> {
   const { rows } = await db().execute(
     `SELECT date, start_time, end_time, minutes_asleep, minutes_in_sleep_period,
-            minutes_awake, minutes_light, minutes_deep, minutes_rem
+            minutes_awake, minutes_light, minutes_deep, minutes_rem, stages_json
        FROM sleep_sessions
       WHERE main_sleep = 1
         AND date = (SELECT MAX(date) FROM sleep_sessions WHERE main_sleep = 1)`,
@@ -92,6 +128,7 @@ async function latestMainSleep(): Promise<SleepNight | null> {
       light !== null && deep !== null && rem !== null && light + deep + rem > 0
         ? { light, deep, rem }
         : null,
+    stageSegments: parseStageSegments(stringOrNull(row, "stages_json")),
   };
 }
 

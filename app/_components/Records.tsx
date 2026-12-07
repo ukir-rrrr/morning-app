@@ -5,6 +5,7 @@ import {
   type MorningData,
   type NightMetrics,
   type SleepNight,
+  type SleepStageType,
   type Walking,
 } from "@/lib/morning-data";
 import { formatClock, formatMonthDay, userClock } from "@/lib/time";
@@ -65,12 +66,110 @@ function StageBar({ stages }: { stages: NonNullable<SleepNight["stages"]> }) {
   );
 }
 
+const STAGE_GRAPH_LEVELS: Record<
+  SleepStageType,
+  { readonly label: string; readonly y: number; readonly className: string }
+> = {
+  AWAKE: { label: "覚醒", y: 16, className: styles.graphAwake },
+  REM: { label: "レム", y: 50, className: styles.graphRem },
+  LIGHT: { label: "浅い", y: 84, className: styles.graphLight },
+  DEEP: { label: "深い", y: 118, className: styles.graphDeep },
+};
+const STAGE_GRAPH_ORDER: readonly SleepStageType[] = ["AWAKE", "REM", "LIGHT", "DEEP"];
+const STAGE_GRAPH_WIDTH = 640;
+const STAGE_GRAPH_HEIGHT = 134;
+const STAGE_GRAPH_LEFT = 8;
+const STAGE_GRAPH_RIGHT = 8;
+
+function StageGraph({ sleep }: { sleep: SleepNight }) {
+  if (!sleep.start || !sleep.end || sleep.stageSegments.length === 0) return null;
+  const startMs = sleep.start.getTime();
+  const endMs = sleep.end.getTime();
+  if (endMs <= startMs) return null;
+  const plotWidth = STAGE_GRAPH_WIDTH - STAGE_GRAPH_LEFT - STAGE_GRAPH_RIGHT;
+  const x = (time: number) =>
+    STAGE_GRAPH_LEFT + ((time - startMs) / (endMs - startMs)) * plotWidth;
+  const segments = sleep.stageSegments.flatMap((segment) => {
+    const start = Math.max(segment.start.getTime(), startMs);
+    const end = Math.min(segment.end.getTime(), endMs);
+    if (end <= start) return [];
+    return [{ ...segment, x1: x(start), x2: x(end) }];
+  });
+  if (segments.length === 0) return null;
+
+  return (
+    <div className={styles.stageGraph}>
+      <div className={styles.stageGraphBody}>
+        <div className={styles.stageLabels}>
+          {STAGE_GRAPH_ORDER.map((type) => {
+            const level = STAGE_GRAPH_LEVELS[type];
+            return (
+              <span key={type} style={{ top: `${(level.y / STAGE_GRAPH_HEIGHT) * 100}%` }}>
+                {level.label}
+              </span>
+            );
+          })}
+        </div>
+        <svg
+          className={styles.stageGraphSvg}
+          viewBox={`0 0 ${STAGE_GRAPH_WIDTH} ${STAGE_GRAPH_HEIGHT}`}
+          role="img"
+          aria-label="睡眠ステージの推移"
+        >
+          {STAGE_GRAPH_ORDER.map((type) => {
+            const level = STAGE_GRAPH_LEVELS[type];
+            return (
+              <line
+                key={type}
+                className={styles.stageGrid}
+                x1={STAGE_GRAPH_LEFT}
+                x2={STAGE_GRAPH_WIDTH - STAGE_GRAPH_RIGHT}
+                y1={level.y}
+                y2={level.y}
+              />
+            );
+          })}
+          {segments.slice(1).map((segment, index) => {
+            const previous = segments[index];
+            if (previous.type === segment.type) return null;
+            const from = STAGE_GRAPH_LEVELS[previous.type];
+            const to = STAGE_GRAPH_LEVELS[segment.type];
+            return (
+              <line
+                key={`join-${index}`}
+                className={styles.stageConnector}
+                x1={previous.x2}
+                x2={previous.x2}
+                y1={from.y}
+                y2={to.y}
+              />
+            );
+          })}
+          {segments.map((segment) => {
+            const level = STAGE_GRAPH_LEVELS[segment.type];
+            return (
+              <line
+                key={segment.start.toISOString()}
+                className={`${styles.stageSegment} ${level.className}`}
+                x1={segment.x1}
+                x2={segment.x2}
+                y1={level.y}
+                y2={level.y}
+              />
+            );
+          })}
+        </svg>
+      </div>
+      <div className={styles.stageTimes}>
+        <span>{formatClock(userClock(sleep.start))}</span>
+        <span>{formatClock(userClock(sleep.end))}</span>
+      </div>
+    </div>
+  );
+}
+
 function efficiencyExplanation(sleep: SleepNight): MetricExplanation | null {
-  const clockMinutes =
-    sleep.start && sleep.end
-      ? Math.round((sleep.end.getTime() - sleep.start.getTime()) / 60000)
-      : null;
-  const inBed = clockMinutes ?? sleep.minutesInSleepPeriod;
+  const inBed = sleep.minutesInSleepPeriod;
   if (sleep.minutesAsleep === null || !inBed) return null;
   const asleep = sleep.minutesAsleep;
   const awake = sleep.minutesAwake ?? Math.max(inBed - asleep, 0);
@@ -188,6 +287,8 @@ function SleepSection({
           restingHr: restingHrExplanation(metrics),
         }}
       />
+
+      <StageGraph sleep={sleep} />
     </section>
   );
 }
