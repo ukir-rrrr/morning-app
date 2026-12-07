@@ -53,9 +53,14 @@ type Attempt = { failures: number; lastFailureMs: number; lockedUntilMs: number 
 const attempts = new Map<string, Attempt>();
 let lastPruneMs = 0;
 
+/**
+ * Client IP as set by the hosting edge (Vercel overwrites `x-real-ip`). The leading
+ * `x-forwarded-for` entries are client-writable, so only its last hop is a fallback.
+ */
 async function clientIp(): Promise<string> {
   const h = await headers();
-  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
+  const lastHop = h.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+  return h.get("x-real-ip")?.trim() || lastHop || "unknown";
 }
 
 function expired(a: Attempt, nowMs: number): boolean {
