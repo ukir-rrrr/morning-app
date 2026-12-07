@@ -1,0 +1,35 @@
+:root {
+  --font-mincho: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", serif;
+  --font-sans: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic",
+    "Noto Sans JP", system-ui, sans-serif;
+  --ink: #1b1b1b;
+  --ink-soft: #6b6b6b;
+  --ink-faint: #a3a3a3;
+  --rule: #dcdcdc;
+  --accent-warn: #a85a32;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  color: var(--ink);
+  background: #ecebe8;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.screen {
+  max-width: 430px;
+  min-height: 100svh;
+  margin: 0 auto;
+  background: #fff;
+}

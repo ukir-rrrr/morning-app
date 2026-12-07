@@ -1,0 +1,263 @@
+import { SPO2_WARNING_BELOW, WALK_WINDOWS } from "@/lib/config";
+import {
+  WALK_WINDOW_KEYS,
+  type Hrv,
+  type MorningData,
+  type NightMetrics,
+  type SleepNight,
+  type Walking,
+} from "@/lib/morning-data";
+import { formatClock, formatMonthDay, userClock } from "@/lib/time";
+import styles from "./Records.module.css";
+
+function Missing({ label = "データなし" }: { label?: string }) {
+  return <span className={styles.missing}>{label}</span>;
+}
+
+function sleepRange(sleep: SleepNight): string | null {
+  if (!sleep.start || !sleep.end) return null;
+  return `${formatClock(userClock(sleep.start))} – ${formatClock(userClock(sleep.end))}`;
+}
+
+function Duration({ minutes }: { minutes: number }) {
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return (
+    <p className={styles.hero}>
+      {h}
+      <span className={styles.heroUnit}>時間</span>
+      {m}
+      <span className={styles.heroUnit}>分</span>
+    </p>
+  );
+}
+
+const STAGES = [
+  { key: "deep", label: "深い", className: styles.deep },
+  { key: "light", label: "浅い", className: styles.light },
+  { key: "rem", label: "レム", className: styles.rem },
+] as const;
+
+function StageBar({ stages }: { stages: NonNullable<SleepNight["stages"]> }) {
+  const total = stages.light + stages.deep + stages.rem;
+  return (
+    <div className={styles.stages}>
+      <div className={styles.stageBar} role="img" aria-label="睡眠ステージの比率">
+        {STAGES.map(({ key, className }) => (
+          <span
+            key={key}
+            className={className}
+            style={{ flexGrow: stages[key] / total }}
+          />
+        ))}
+      </div>
+      <ul className={styles.legend}>
+        {STAGES.map(({ key, label, className }) => (
+          <li key={key}>
+            <span className={`${styles.dot} ${className}`} aria-hidden />
+            {label}
+            <span className={styles.legendValue}>{stages[key]}分</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function HrvValue({ hrv }: { hrv: Hrv }) {
+  switch (hrv.kind) {
+    case "missing":
+      return <Missing />;
+    case "absolute":
+      return (
+        <>
+          <p className={styles.statValue}>
+            {Math.round(hrv.ms)}
+            <span className={styles.statUnit}>ms</span>
+          </p>
+          <p className={styles.statNote}>平常値は記録{hrv.samples}日分で未算出</p>
+        </>
+      );
+    case "relative": {
+      const diff = Math.round(hrv.ms - hrv.baselineMs);
+      const sign = diff > 0 ? "+" : diff < 0 ? "−" : "±";
+      return (
+        <>
+          <p className={styles.statValue}>
+            {sign}
+            {Math.abs(diff)}
+            <span className={styles.statUnit}>ms</span>
+          </p>
+          <p className={styles.statNote}>平常 {Math.round(hrv.baselineMs)}ms</p>
+        </>
+      );
+    }
+    default: {
+      const exhaustive: never = hrv;
+      return exhaustive;
+    }
+  }
+}
+
+function SleepSection({
+  sleep,
+  metrics,
+  today,
+}: {
+  sleep: SleepNight | null;
+  metrics: NightMetrics | null;
+  today: string;
+}) {
+  if (!sleep) {
+    return (
+      <section className={styles.section} aria-label="睡眠">
+        <h2 className={styles.heading}>睡眠</h2>
+        <p className={styles.empty}>睡眠の記録がまだありません</p>
+      </section>
+    );
+  }
+  const range = sleepRange(sleep);
+  const efficiency =
+    sleep.minutesAsleep !== null && sleep.minutesInSleepPeriod
+      ? Math.round((sleep.minutesAsleep / sleep.minutesInSleepPeriod) * 100)
+      : null;
+  const spo2 = metrics?.spo2Avg ?? null;
+
+  return (
+    <section className={styles.section} aria-label="睡眠">
+      <div className={styles.headingRow}>
+        <h2 className={styles.heading}>睡眠</h2>
+        <p className={styles.headingMeta}>
+          {sleep.date !== today && (
+            <span className={styles.stale}>{formatMonthDay(sleep.date)}の記録</span>
+          )}
+          {range ?? <Missing label="時刻なし" />}
+        </p>
+      </div>
+
+      {sleep.minutesAsleep !== null ? (
+        <Duration minutes={sleep.minutesAsleep} />
+      ) : (
+        <p className={styles.hero}>
+          <Missing label="睡眠時間なし" />
+        </p>
+      )}
+
+      {sleep.stages ? (
+        <StageBar stages={sleep.stages} />
+      ) : (
+        <p className={styles.empty}>ステージの記録なし</p>
+      )}
+
+      {spo2 !== null && spo2 < SPO2_WARNING_BELOW && (
+        <p className={styles.warning} role="note">
+          SpO2 平均 {spo2.toFixed(1)}%（{SPO2_WARNING_BELOW}% 未満）
+        </p>
+      )}
+
+      <dl className={styles.stats}>
+        <div>
+          <dt>効率</dt>
+          <dd>
+            {efficiency !== null ? (
+              <p className={styles.statValue}>
+                {efficiency}
+                <span className={styles.statUnit}>%</span>
+              </p>
+            ) : (
+              <Missing />
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>HRV</dt>
+          <dd>
+            <HrvValue hrv={metrics?.hrv ?? { kind: "missing" }} />
+          </dd>
+        </div>
+        <div>
+          <dt>安静時心拍</dt>
+          <dd>
+            {metrics?.restingHr != null ? (
+              <p className={styles.statValue}>
+                {metrics.restingHr}
+                <span className={styles.statUnit}>bpm</span>
+              </p>
+            ) : (
+              <Missing />
+            )}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+function WalkSection({ walking }: { walking: Walking }) {
+  const hasWalks = WALK_WINDOW_KEYS.some((key) => walking.minutes[key] !== null);
+  return (
+    <section className={`${styles.section} ${styles.walk}`} aria-label="歩行">
+      <div className={styles.walkMain}>
+        <h2 className={styles.heading}>歩行</h2>
+        {walking.steps !== null && (
+          <p className={styles.steps}>
+            {walking.steps.toLocaleString("ja-JP")}
+            <span className={styles.statUnit}>歩</span>
+            <span className={styles.stepsNote}>昨日</span>
+          </p>
+        )}
+      </div>
+      {hasWalks ? (
+        <ul className={styles.walkBreakdown}>
+          {WALK_WINDOW_KEYS.map((key) => {
+            const minutes = walking.minutes[key];
+            return (
+              <li key={key}>
+                <span className={styles.walkLabel}>{WALK_WINDOWS[key].label}</span>
+                {minutes !== null ? (
+                  <>
+                    {Math.round(minutes)}
+                    <span className={styles.statUnit}>分</span>
+                  </>
+                ) : (
+                  <Missing label="—" />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className={styles.empty}>昨日のウォーキング記録なし</p>
+      )}
+    </section>
+  );
+}
+
+export function Records({ data }: { data: MorningData }) {
+  if (data.kind === "unavailable") {
+    return (
+      <section className={styles.section}>
+        <p className={styles.empty}>
+          {data.reason === "config"
+            ? "データベースが設定されていません"
+            : "記録を読み込めませんでした"}
+        </p>
+      </section>
+    );
+  }
+  return (
+    <>
+      <SleepSection sleep={data.sleep} metrics={data.metrics} today={data.today} />
+      <WalkSection walking={data.walking} />
+    </>
+  );
+}
+
+export function RecordsSkeleton() {
+  return (
+    <section className={styles.section} aria-busy>
+      <h2 className={styles.heading}>睡眠</h2>
+      <p className={styles.empty}>読み込み中…</p>
+    </section>
+  );
+}
