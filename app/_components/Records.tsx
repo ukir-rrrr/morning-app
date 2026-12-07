@@ -190,12 +190,20 @@ function comparisonLine(
   return `直近14日の平均${Math.round(baseline)}${unit}に対してこの記録は${Math.round(current)}${unit}で、差は${signed(diff, diffUnit)}で、${relation}です。`;
 }
 
+function consecutiveDays(points: readonly MetricHistoryPoint[]): boolean {
+  if (points.length < 2) return true;
+  const first = Date.parse(`${points[0].date}T00:00:00Z`);
+  const last = Date.parse(`${points[points.length - 1].date}T00:00:00Z`);
+  return Math.round((last - first) / 86400000) === points.length - 1;
+}
+
 function positionLine(
   history: readonly MetricHistoryPoint[],
   current: number,
 ): string | null {
-  const recent = history.slice(-7).map((point) => point.value);
-  if (recent.length < 4) return null;
+  const recentPoints = history.slice(-7);
+  if (recentPoints.length < 4 || !consecutiveDays(recentPoints)) return null;
+  const recent = recentPoints.map((point) => point.value);
   const max = Math.max(...recent);
   const min = Math.min(...recent);
   if (current === max && recent.filter((value) => value === max).length === 1) {
@@ -212,8 +220,9 @@ function trendLine(
   unit: string,
   flatThreshold: number,
 ): string | null {
-  const recent = history.slice(-5).map((point) => point.value);
-  if (recent.length < 4) return null;
+  const recentPoints = history.slice(-5);
+  if (recentPoints.length < 4 || !consecutiveDays(recentPoints)) return null;
+  const recent = recentPoints.map((point) => point.value);
   const first = average(recent.slice(0, 2));
   const last = average(recent.slice(-2));
   if (first === null || last === null) return null;
