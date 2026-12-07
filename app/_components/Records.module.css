@@ -65,11 +65,11 @@
 }
 
 .light {
-  background: #a9bdd4;
+  background: #7899b8;
 }
 
 .rem {
-  background: #c49a6c;
+  background: #bdd2e4;
 }
 
 .legend {
@@ -95,6 +95,80 @@
 
 .legendValue {
   color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.stageGraph {
+  margin-top: 18px;
+}
+
+.stageGraphBody {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.stageLabels {
+  position: relative;
+  color: var(--ink-soft);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.stageLabels span {
+  position: absolute;
+  left: 0;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.stageGraphSvg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.stageGrid {
+  stroke: #e6e1da;
+  stroke-width: 1;
+}
+
+.stageConnector {
+  stroke: #9aa7b5;
+  stroke-width: 1.5;
+  opacity: 0.55;
+}
+
+.stageSegment {
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+
+.graphAwake {
+  stroke: #c49a6c;
+}
+
+.graphRem {
+  stroke: #bdd2e4;
+}
+
+.graphLight {
+  stroke: #7899b8;
+}
+
+.graphDeep {
+  stroke: #2d3f63;
+}
+
+.stageTimes {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  margin-left: 42px;
+  padding: 0 1.25%;
+  font-size: 11px;
+  color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
 
@@ -295,6 +369,14 @@
     gap: 24px;
     margin-top: 12px;
     font-size: 13px;
+  }
+
+  .stageGraph {
+    margin-top: 24px;
+  }
+
+  .stageTimes {
+    font-size: 12px;
   }
 
   .warning {
