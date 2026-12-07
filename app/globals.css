@@ -33,3 +33,29 @@ body {
   margin: 0 auto;
   background: #fff;
 }
+
+/* Tablet: a wider single column, still centred on the page. */
+@media (min-width: 431px) {
+  :root {
+    --gutter: 36px;
+  }
+
+  .screen {
+    max-width: 720px;
+  }
+}
+
+/* Desktop: the scene runs edge to edge; text aligns to a 1200px measure. */
+@media (min-width: 1024px) {
+  :root {
+    --gutter: max(64px, calc((100% - 1200px) / 2));
+  }
+
+  body {
+    background: #fff;
+  }
+
+  .screen {
+    max-width: none;
+  }
+}

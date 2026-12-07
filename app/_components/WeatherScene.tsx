@@ -162,7 +162,7 @@ export default function WeatherScene() {
         alt=""
         fill
         priority
-        sizes="(max-width: 430px) 100vw, 430px"
+        sizes="(max-width: 430px) 100vw, (max-width: 1023px) 720px, 100vw"
         className={styles.background}
       />
       <div className={styles.character}>
@@ -171,7 +171,7 @@ export default function WeatherScene() {
           alt="今日の服装のキャラクター"
           fill
           priority
-          sizes="240px"
+          sizes="(max-width: 430px) 240px, (max-width: 1023px) 400px, 50vw"
           className={styles.characterImage}
         />
       </div>
