@@ -102,6 +102,27 @@
   margin-top: 18px;
 }
 
+.stageGraphBody {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.stageLabels {
+  position: relative;
+  color: var(--ink-soft);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.stageLabels span {
+  position: absolute;
+  left: 0;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  line-height: 1;
+}
+
 .stageGraphSvg {
   display: block;
   width: 100%;
@@ -140,17 +161,12 @@
   stroke: #2d3f63;
 }
 
-.stageLabel {
-  fill: var(--ink-soft);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-}
-
 .stageTimes {
   display: flex;
   justify-content: space-between;
   margin-top: 4px;
-  padding: 0 1.25% 0 7.2%;
+  margin-left: 42px;
+  padding: 0 1.25%;
   font-size: 11px;
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;

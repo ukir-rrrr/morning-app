@@ -77,7 +77,7 @@ const STAGE_GRAPH_LEVELS: Record<
 const STAGE_GRAPH_ORDER: readonly SleepStageType[] = ["AWAKE", "REM", "LIGHT", "DEEP"];
 const STAGE_GRAPH_WIDTH = 640;
 const STAGE_GRAPH_HEIGHT = 134;
-const STAGE_GRAPH_LEFT = 46;
+const STAGE_GRAPH_LEFT = 8;
 const STAGE_GRAPH_RIGHT = 8;
 
 function StageGraph({ sleep }: { sleep: SleepNight }) {
@@ -98,63 +98,67 @@ function StageGraph({ sleep }: { sleep: SleepNight }) {
 
   return (
     <div className={styles.stageGraph}>
-      <svg
-        className={styles.stageGraphSvg}
-        viewBox={`0 0 ${STAGE_GRAPH_WIDTH} ${STAGE_GRAPH_HEIGHT}`}
-        role="img"
-        aria-label="睡眠ステージの推移"
-      >
-        {STAGE_GRAPH_ORDER.map((type) => {
-          const level = STAGE_GRAPH_LEVELS[type];
-          return (
-            <line
-              key={type}
-              className={styles.stageGrid}
-              x1={STAGE_GRAPH_LEFT}
-              x2={STAGE_GRAPH_WIDTH - STAGE_GRAPH_RIGHT}
-              y1={level.y}
-              y2={level.y}
-            />
-          );
-        })}
-        {segments.slice(1).map((segment, index) => {
-          const previous = segments[index];
-          if (previous.type === segment.type) return null;
-          const from = STAGE_GRAPH_LEVELS[previous.type];
-          const to = STAGE_GRAPH_LEVELS[segment.type];
-          return (
-            <line
-              key={`join-${index}`}
-              className={styles.stageConnector}
-              x1={previous.x2}
-              x2={previous.x2}
-              y1={from.y}
-              y2={to.y}
-            />
-          );
-        })}
-        {segments.map((segment) => {
-          const level = STAGE_GRAPH_LEVELS[segment.type];
-          return (
-            <line
-              key={segment.start.toISOString()}
-              className={`${styles.stageSegment} ${level.className}`}
-              x1={segment.x1}
-              x2={segment.x2}
-              y1={level.y}
-              y2={level.y}
-            />
-          );
-        })}
-        {STAGE_GRAPH_ORDER.map((type) => {
-          const level = STAGE_GRAPH_LEVELS[type];
-          return (
-            <text key={type} className={styles.stageLabel} x="0" y={level.y + 3}>
-              {level.label}
-            </text>
-          );
-        })}
-      </svg>
+      <div className={styles.stageGraphBody}>
+        <div className={styles.stageLabels}>
+          {STAGE_GRAPH_ORDER.map((type) => {
+            const level = STAGE_GRAPH_LEVELS[type];
+            return (
+              <span key={type} style={{ top: `${(level.y / STAGE_GRAPH_HEIGHT) * 100}%` }}>
+                {level.label}
+              </span>
+            );
+          })}
+        </div>
+        <svg
+          className={styles.stageGraphSvg}
+          viewBox={`0 0 ${STAGE_GRAPH_WIDTH} ${STAGE_GRAPH_HEIGHT}`}
+          role="img"
+          aria-label="睡眠ステージの推移"
+        >
+          {STAGE_GRAPH_ORDER.map((type) => {
+            const level = STAGE_GRAPH_LEVELS[type];
+            return (
+              <line
+                key={type}
+                className={styles.stageGrid}
+                x1={STAGE_GRAPH_LEFT}
+                x2={STAGE_GRAPH_WIDTH - STAGE_GRAPH_RIGHT}
+                y1={level.y}
+                y2={level.y}
+              />
+            );
+          })}
+          {segments.slice(1).map((segment, index) => {
+            const previous = segments[index];
+            if (previous.type === segment.type) return null;
+            const from = STAGE_GRAPH_LEVELS[previous.type];
+            const to = STAGE_GRAPH_LEVELS[segment.type];
+            return (
+              <line
+                key={`join-${index}`}
+                className={styles.stageConnector}
+                x1={previous.x2}
+                x2={previous.x2}
+                y1={from.y}
+                y2={to.y}
+              />
+            );
+          })}
+          {segments.map((segment) => {
+            const level = STAGE_GRAPH_LEVELS[segment.type];
+            return (
+              <line
+                key={segment.start.toISOString()}
+                className={`${styles.stageSegment} ${level.className}`}
+                x1={segment.x1}
+                x2={segment.x2}
+                y1={level.y}
+                y2={level.y}
+              />
+            );
+          })}
+        </svg>
+      </div>
       <div className={styles.stageTimes}>
         <span>{formatClock(userClock(sleep.start))}</span>
         <span>{formatClock(userClock(sleep.end))}</span>
