@@ -202,9 +202,12 @@
   }
 
   .character {
-    right: var(--gutter);
-    width: 32%;
+    right: auto;
+    left: 58%;
+    width: auto;
     height: 65%;
+    aspect-ratio: 1 / 2;
+    transform: translateX(-50%);
   }
 
   .shade {
