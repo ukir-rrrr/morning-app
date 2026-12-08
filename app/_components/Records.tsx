@@ -467,7 +467,7 @@ function SleepSection({
 function StepGoalProgress({ steps }: { steps: number | null }) {
   if (steps === null) return null;
   const percent = Math.round((steps / STEP_GOAL) * 100);
-  const width = Math.min(percent, 100);
+  const width = Math.min((steps / STEP_GOAL) * 100, 100);
   return (
     <div className={styles.stepsGoal}>
       <div className={styles.stepsGoalBar} aria-hidden>
