@@ -466,7 +466,7 @@ function SleepSection({
 
 function StepGoalProgress({ steps }: { steps: number | null }) {
   if (steps === null) return null;
-  const percent = Math.round((steps / STEP_GOAL) * 100);
+  const percent = Math.floor((steps / STEP_GOAL) * 100);
   const width = Math.min((steps / STEP_GOAL) * 100, 100);
   return (
     <div className={styles.stepsGoal}>
@@ -474,9 +474,11 @@ function StepGoalProgress({ steps }: { steps: number | null }) {
         <span style={{ width: `${width}%` }} />
       </div>
       <p className={styles.stepsGoalNote}>
-        {steps >= STEP_GOAL
-          ? `目標${STEP_GOAL.toLocaleString("ja-JP")}歩を達成（${percent}%）`
-          : `目標まであと${(STEP_GOAL - steps).toLocaleString("ja-JP")}歩`}
+        {`${percent}%（目標 ${STEP_GOAL.toLocaleString("ja-JP")}歩）・${
+          steps >= STEP_GOAL
+            ? "目標達成"
+            : `あと${(STEP_GOAL - steps).toLocaleString("ja-JP")}歩`
+        }`}
       </p>
     </div>
   );
