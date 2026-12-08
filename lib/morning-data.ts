@@ -86,11 +86,17 @@ export type WeeklySleep = {
   readonly analysis: readonly string[];
 };
 
+export type DailySteps = {
+  readonly date: string;
+  readonly steps: number | null;
+};
+
 export type Walking = {
   readonly date: string;
   readonly steps: number | null;
   /** Minutes per window; null when no WALKING session started in it. */
   readonly minutes: Readonly<Record<WalkWindow, number | null>>;
+  readonly week: readonly DailySteps[];
 };
 
 export type MorningData =
@@ -469,12 +475,16 @@ function walkWindow(start: Date): WalkWindow | null {
 }
 
 async function walking(date: string): Promise<Walking> {
-  const [steps, sessions] = await Promise.all([
+  const [steps, sessions, weekRows] = await Promise.all([
     db().execute({ sql: "SELECT steps FROM daily_metrics WHERE date = ?", args: [date] }),
     db().execute({
       sql: `SELECT start_time, duration_sec FROM exercises
              WHERE date BETWEEN ? AND ? AND exercise_type = 'WALKING'`,
       args: [addDays(date, -1), addDays(date, 1)],
+    }),
+    db().execute({
+      sql: "SELECT date, steps FROM daily_metrics WHERE date >= ? AND date <= ?",
+      args: [addDays(date, -6), date],
     }),
   ]);
   const minutes: Record<WalkWindow, number | null> = { lunch: null, evening: null };
@@ -486,7 +496,17 @@ async function walking(date: string): Promise<Walking> {
     minutes[window] = (minutes[window] ?? 0) + seconds / 60;
   }
   const stepsRow = steps.rows[0];
-  return { date, steps: stepsRow ? numberOrNull(stepsRow, "steps") : null, minutes };
+  const stepsByDate = new Map(
+    weekRows.rows.flatMap((row) => {
+      const day = stringOrNull(row, "date");
+      return day ? [[day, numberOrNull(row, "steps")] as const] : [];
+    }),
+  );
+  const week = Array.from({ length: 7 }, (_, index) => {
+    const day = addDays(date, index - 6);
+    return { date: day, steps: stepsByDate.get(day) ?? null };
+  });
+  return { date, steps: stepsRow ? numberOrNull(stepsRow, "steps") : null, minutes, week };
 }
 
 export async function loadMorningData(): Promise<MorningData> {

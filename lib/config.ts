@@ -21,3 +21,4 @@ export const WALK_WINDOWS = {
 export const HRV_BASELINE_DAYS = 14;
 export const HRV_BASELINE_MIN_SAMPLES = 3;
 export const SPO2_WARNING_BELOW = 94;
+export const STEP_GOAL = 10000;

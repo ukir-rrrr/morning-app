@@ -367,12 +367,119 @@
 }
 
 .walk {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 12px;
   padding-top: 20px;
   padding-bottom: 28px;
+}
+
+.stepsGoal {
+  margin-top: 7px;
+  max-width: 220px;
+}
+
+.stepsGoalBar {
+  height: 3px;
+  background: var(--rule);
+  overflow: hidden;
+}
+
+.stepsGoalBar span {
+  display: block;
+  height: 100%;
+  background: #2d3f63;
+}
+
+.stepsGoalNote {
+  margin-top: 5px;
+  font-size: 10px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.stepsWeek {
+  margin-top: 24px;
+  padding-top: 15px;
+  border-top: 1px solid var(--rule);
+}
+
+.stepsWeekHeadingRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.stepsWeekHeading {
+  font-family: var(--font-mincho);
+  font-size: 15px;
+  letter-spacing: 0.1em;
+}
+
+.stepsWeekAverage {
+  font-size: 10px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.stepsChart {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  height: 122px;
+  margin-top: 12px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.stepsDay {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 100%;
+}
+
+.stepsBar {
+  width: 16px;
+  min-height: 0;
+  border-radius: 3px 3px 0 0;
+  background: #7899b8;
+}
+
+.stepsBarYesterday {
+  background: #2d3f63;
+}
+
+.stepsBarValue {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  line-height: 1;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stepsDayLabel {
+  position: absolute;
+  bottom: -17px;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--ink-soft);
+}
+
+.stepsDayLabelYesterday {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.stepsAverageLine {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed #9aa7b5;
+  opacity: 0.8;
+  pointer-events: none;
 }
 
 .walkMain {

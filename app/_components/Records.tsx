@@ -1,4 +1,4 @@
-import { SPO2_WARNING_BELOW, WALK_WINDOWS } from "@/lib/config";
+import { SPO2_WARNING_BELOW, STEP_GOAL, WALK_WINDOWS } from "@/lib/config";
 import {
   WALK_WINDOW_KEYS,
   type MetricHistoryPoint,
@@ -464,6 +464,88 @@ function SleepSection({
   );
 }
 
+function StepGoalProgress({ steps }: { steps: number | null }) {
+  if (steps === null) return null;
+  const percent = Math.floor((steps * 100) / STEP_GOAL);
+  const width = Math.min((steps / STEP_GOAL) * 100, 100);
+  return (
+    <div className={styles.stepsGoal}>
+      <div className={styles.stepsGoalBar} aria-hidden>
+        <span style={{ width: `${width}%` }} />
+      </div>
+      <p className={styles.stepsGoalNote}>
+        {`${percent}%（目標 ${STEP_GOAL.toLocaleString("ja-JP")}歩）・${
+          steps >= STEP_GOAL
+            ? "目標達成"
+            : `あと${(STEP_GOAL - steps).toLocaleString("ja-JP")}歩`
+        }`}
+      </p>
+    </div>
+  );
+}
+
+function weekdayLabel(ymd: string): string {
+  return ["日", "月", "火", "水", "木", "金", "土"][new Date(`${ymd}T00:00:00Z`).getUTCDay()];
+}
+
+function WeeklyStepsChart({ walking }: { walking: Walking }) {
+  const values = walking.week.flatMap((point) => (point.steps === null ? [] : [point.steps]));
+  const average = values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+  const max = values.length ? Math.max(...values, 1) : 1;
+  return (
+    <div className={styles.stepsWeek}>
+      <div className={styles.stepsWeekHeadingRow}>
+        <h3 className={styles.stepsWeekHeading}>1週間の歩数</h3>
+        {average !== null && (
+          <p className={styles.stepsWeekAverage}>平均 {Math.round(average).toLocaleString("ja-JP")}歩</p>
+        )}
+      </div>
+      {values.length ? (
+        <>
+          <div
+            className={styles.stepsChart}
+            role="img"
+            aria-label={walking.week
+              .map((point) => `${formatMonthDay(point.date)} ${point.steps === null ? "記録なし" : `${point.steps}歩`}`)
+              .join("、")}
+          >
+            {average !== null && (
+              <span
+                className={styles.stepsAverageLine}
+                style={{ bottom: `${Math.min((average / max) * 100, 100)}%` }}
+              />
+            )}
+            {walking.week.map((point) => {
+              const height = point.steps !== null ? Math.max((point.steps / max) * 100, point.steps > 0 ? 3 : 0) : 0;
+              const yesterday = point.date === walking.date;
+              return (
+                <div key={point.date} className={styles.stepsDay}>
+                  {point.steps !== null && (
+                    <>
+                      <span className={styles.stepsBarValue} style={{ bottom: `calc(${height}% + 5px)` }}>
+                        {point.steps.toLocaleString("ja-JP")}
+                      </span>
+                      <span
+                        className={`${styles.stepsBar} ${yesterday ? styles.stepsBarYesterday : ""}`}
+                        style={{ height: `${height}%` }}
+                      />
+                    </>
+                  )}
+                  <span className={`${styles.stepsDayLabel} ${yesterday ? styles.stepsDayLabelYesterday : ""}`}>
+                    {weekdayLabel(point.date)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        <p className={styles.empty}>1週間の歩数記録なし</p>
+      )}
+    </div>
+  );
+}
+
 function WalkSection({ walking }: { walking: Walking }) {
   const hasWalks = WALK_WINDOW_KEYS.some((key) => walking.minutes[key] !== null);
   return (
@@ -478,6 +560,7 @@ function WalkSection({ walking }: { walking: Walking }) {
           </p>
         )}
       </div>
+      <StepGoalProgress steps={walking.steps} />
       {hasWalks ? (
         <ul className={styles.walkBreakdown}>
           {WALK_WINDOW_KEYS.map((key) => {
@@ -500,6 +583,7 @@ function WalkSection({ walking }: { walking: Walking }) {
       ) : (
         <p className={styles.empty}>昨日のウォーキング記録なし</p>
       )}
+      <WeeklyStepsChart walking={walking} />
     </section>
   );
 }
