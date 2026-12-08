@@ -466,7 +466,7 @@ function SleepSection({
 
 function StepGoalProgress({ steps }: { steps: number | null }) {
   if (steps === null) return null;
-  const percent = Math.floor((steps / STEP_GOAL) * 100);
+  const percent = Math.floor((steps * 100) / STEP_GOAL);
   const width = Math.min((steps / STEP_GOAL) * 100, 100);
   return (
     <div className={styles.stepsGoal}>
