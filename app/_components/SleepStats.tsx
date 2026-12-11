@@ -158,7 +158,6 @@ export default function SleepStats({
               data-active={expanded || undefined}
               aria-expanded={expanded}
               aria-controls={explanationId}
-              aria-label={`${label}の説明を${expanded ? "閉じる" : "開く"}`}
               onClick={() => {
                 setLastMetric(key);
                 setOpenMetric(expanded ? null : key);
@@ -167,7 +166,7 @@ export default function SleepStats({
               {body}
             </UnstyledButton>
           ) : (
-            <div key={key} className={styles.statTile}>
+            <div key={key} className={styles.statTile} role="group" aria-label={label}>
               {body}
             </div>
           );

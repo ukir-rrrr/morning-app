@@ -45,6 +45,7 @@ const ochre: MantineColorsTuple = [
 ];
 
 const theme = createTheme({
+  respectReducedMotion: true,
   primaryColor: "ink",
   primaryShade: 7,
   colors: { ink, ochre },

@@ -79,6 +79,8 @@ function arcPath(from: number, to: number, radius: number): string {
 function SleepDial({ sleep }: { sleep: SleepNight }) {
   const start = sleep.start;
   const end = sleep.end;
+  // 12時間の文字盤なので、12時間以上の睡眠は弧が一周を超えて読めなくなる。
+  // その夜は弧を描かず、中央の睡眠時間だけを出す。
   const spanOk =
     start !== null && end !== null && end > start && end.getTime() - start.getTime() < 12 * 3600000;
   const segments = spanOk
@@ -657,7 +659,7 @@ function WeeklyStepsChart({ walking }: { walking: Walking }) {
   const average = values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
   const max = values.length ? Math.max(...values, STEP_GOAL) : STEP_GOAL;
   return (
-    <div className={`${styles.stepsWeek} ${styles.block}`}>
+    <div className={styles.block}>
       <div className={styles.stepsWeekHeadingRow}>
         <h3 className={styles.blockHeading}>1週間の歩数</h3>
         {average !== null && (

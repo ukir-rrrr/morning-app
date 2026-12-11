@@ -94,6 +94,10 @@
   gap: 8px;
 }
 
+.sleepSide {
+  min-width: 0;
+}
+
 .dial {
   position: relative;
   width: min(100%, 320px);
