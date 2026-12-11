@@ -34,8 +34,11 @@
 
 .headingGroup {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 14px;
+  column-gap: 14px;
+  row-gap: 2px;
+  min-width: 0;
 }
 
 .segment {
@@ -62,6 +65,7 @@
 }
 
 .heading {
+  white-space: nowrap;
   font-family: var(--font-mincho);
   font-weight: 600;
   font-size: 18px;
@@ -70,7 +74,9 @@
 
 .headingMeta {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  column-gap: 10px;
+  white-space: nowrap;
   align-items: baseline;
   font-size: 11px;
   letter-spacing: 0.16em;
