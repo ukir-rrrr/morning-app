@@ -1,5 +1,44 @@
+/*
+ * Design A — 夜と昼
+ * 睡眠は夜の藍、歩行は昼の生成り。天気の下から「夜が明けて昼になる」流れで読む。
+ */
+
+.records {
+  --night: #121a2e;
+  --night-2: #1a2440;
+  --night-ink: #ece6d9;
+  --night-soft: rgba(236, 230, 217, 0.62);
+  --night-faint: rgba(236, 230, 217, 0.36);
+  --night-rule: rgba(236, 230, 217, 0.13);
+  --moon: #e6c48f;
+
+  --paper: #f5f1e8;
+  --paper-rule: #e2dacb;
+  --clay: #b8623a;
+  --sand: #d8c9ad;
+
+  --stage-deep: #5266ad;
+  --stage-light: #8fa4d1;
+  --stage-rem: #c8d5ee;
+  --stage-awake: #e2a56b;
+}
+
 .section {
-  padding: 26px 24px 0;
+  position: relative;
+  padding: 34px 24px 36px;
+}
+
+/* ---- 夜：睡眠 ---- */
+.night {
+  color: var(--night-ink);
+  background:
+    radial-gradient(120% 60% at 85% 0%, rgba(230, 196, 143, 0.09), transparent 60%),
+    linear-gradient(180deg, var(--night) 0%, var(--night-2) 100%);
+}
+
+.night .missing,
+.night .empty {
+  color: var(--night-faint);
 }
 
 .headingRow {
@@ -13,7 +52,16 @@
   font-family: var(--font-mincho);
   font-weight: 600;
   font-size: 17px;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.24em;
+}
+
+.headingSub {
+  margin-left: 10px;
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--ink-soft);
 }
 
 .headingMeta {
@@ -21,99 +69,154 @@
   gap: 10px;
   align-items: baseline;
   font-size: 13px;
-  letter-spacing: 0.04em;
-  color: var(--ink-soft);
+  letter-spacing: 0.06em;
+  color: var(--night-soft);
   font-variant-numeric: tabular-nums;
 }
 
 .stale {
   font-size: 11px;
-  color: var(--accent-warn);
+  color: var(--moon);
 }
 
 .hero {
-  margin-top: 10px;
+  margin-top: 18px;
   font-family: var(--font-mincho);
-  font-size: 64px;
+  font-size: 72px;
+  font-weight: 400;
   line-height: 1;
   letter-spacing: -0.02em;
   font-feature-settings: "palt";
 }
 
 .heroUnit {
-  font-size: 20px;
-  letter-spacing: 0.04em;
-  margin: 0 0.25em 0 0.12em;
+  font-size: 19px;
+  letter-spacing: 0.06em;
+  margin: 0 0.3em 0 0.14em;
+  color: var(--night-soft);
 }
 
 .stages {
-  margin-top: 18px;
+  margin-top: 24px;
 }
 
 .stageBar {
   display: flex;
-  height: 8px;
-  gap: 2px;
+  height: 6px;
+  gap: 3px;
 }
 
 .stageBar > span {
   flex-basis: 0;
+  border-radius: 3px;
 }
 
 .deep {
-  background: #2d3f63;
+  background: var(--stage-deep);
 }
 
 .light {
-  background: #7899b8;
+  background: var(--stage-light);
 }
 
 .rem {
-  background: #bdd2e4;
+  background: var(--stage-rem);
 }
 
 .legend {
   list-style: none;
   display: flex;
-  gap: 18px;
-  margin-top: 10px;
+  gap: 20px;
+  margin-top: 12px;
   font-size: 12px;
-  color: var(--ink-soft);
+  color: var(--night-soft);
 }
 
 .legend li {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
 }
 
 .dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
 }
 
 .legendValue {
-  color: var(--ink);
+  color: var(--night-ink);
   font-variant-numeric: tabular-nums;
+}
+
+/* 3つの指標 */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 28px;
+  border-top: 1px solid var(--night-rule);
+  border-bottom: 1px solid var(--night-rule);
+}
+
+.stats > div {
+  padding: 16px 0 14px 14px;
+}
+
+.stats > div:first-child {
+  padding-left: 0;
+}
+
+.stats > div + div {
+  border-left: 1px solid var(--night-rule);
+}
+
+.stats dt {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--night-soft);
+}
+
+.statValue {
+  margin-top: 6px;
+  font-family: var(--font-mincho);
+  font-size: 28px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.statUnit {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  margin-left: 3px;
+  color: var(--ink-soft);
+}
+
+.night .statUnit {
+  color: var(--night-soft);
+}
+
+.statNote {
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--night-faint);
 }
 
 .statToggle {
   display: inline-flex;
   align-items: center;
-  margin-top: 4px;
+  margin-top: 6px;
   padding: 2px 0;
   border: 0;
   background: transparent;
-  color: var(--ink-faint);
+  color: var(--night-faint);
   cursor: pointer;
   font: inherit;
-  font-size: 10px;
+  font-size: 9px;
   line-height: 1;
 }
 
 .statToggle:hover {
-  color: var(--ink-soft);
+  color: var(--moon);
 }
 
 .statToggleIcon {
@@ -123,6 +226,7 @@
 
 .statToggleOpen {
   transform: rotate(180deg);
+  color: var(--moon);
 }
 
 .explanationShell {
@@ -145,10 +249,13 @@
 }
 
 .explanationText {
-  padding-top: 14px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-left: 2px solid var(--moon);
+  background: rgba(236, 230, 217, 0.05);
   font-size: 12px;
-  line-height: 1.8;
-  color: var(--ink-soft);
+  line-height: 1.85;
+  color: var(--night-soft);
 }
 
 .explanationText p + p {
@@ -156,7 +263,7 @@
 }
 
 .explanationMeaning {
-  color: var(--ink);
+  color: var(--night-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -166,21 +273,22 @@
   }
 }
 
+/* 睡眠ステージの推移 */
 .stageGraph {
-  margin-top: 18px;
+  margin-top: 26px;
 }
 
 .stageGraphBody {
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr);
+  grid-template-columns: 38px minmax(0, 1fr);
   align-items: stretch;
 }
 
 .stageLabels {
   position: relative;
-  color: var(--ink-soft);
-  font-size: 11px;
-  letter-spacing: 0.04em;
+  color: var(--night-soft);
+  font-size: 10px;
+  letter-spacing: 0.06em;
 }
 
 .stageLabels span {
@@ -195,56 +303,72 @@
   display: block;
   width: 100%;
   height: auto;
+  overflow: visible;
 }
 
 .stageGrid {
-  stroke: #e6e1da;
+  stroke: var(--night-rule);
   stroke-width: 1;
 }
 
+.stageHourLine {
+  stroke: var(--night-rule);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+}
+
 .stageConnector {
-  stroke: #9aa7b5;
-  stroke-width: 1.5;
-  opacity: 0.55;
+  stroke: rgba(236, 230, 217, 0.28);
+  stroke-width: 1;
 }
 
 .stageSegment {
-  stroke-width: 9;
+  stroke-width: 8;
   stroke-linecap: round;
 }
 
 .graphAwake {
-  stroke: #c49a6c;
+  stroke: var(--stage-awake);
+  filter: drop-shadow(0 0 4px rgba(226, 165, 107, 0.55));
 }
 
 .graphRem {
-  stroke: #bdd2e4;
+  stroke: var(--stage-rem);
 }
 
 .graphLight {
-  stroke: #7899b8;
+  stroke: var(--stage-light);
 }
 
 .graphDeep {
-  stroke: #2d3f63;
+  stroke: var(--stage-deep);
 }
 
 .stageTimes {
+  position: relative;
   display: flex;
   justify-content: space-between;
-  margin-top: 4px;
-  margin-left: 42px;
+  margin-top: 6px;
+  margin-left: 38px;
   padding: 0 1.25%;
   font-size: 11px;
-  color: var(--ink-soft);
+  color: var(--night-soft);
   font-variant-numeric: tabular-nums;
 }
 
+.stageHour {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  color: var(--night-faint);
+  font-size: 10px;
+}
 
+/* 今週の睡眠 */
 .weekly {
-  margin-top: 28px;
-  padding-top: 18px;
-  border-top: 1px solid var(--rule);
+  margin-top: 34px;
+  padding: 22px 0 0;
+  border-top: 1px solid var(--night-rule);
 }
 
 .weeklyHeadingRow {
@@ -256,36 +380,39 @@
 
 .weeklyHeading {
   font-family: var(--font-mincho);
-  font-size: 16px;
-  letter-spacing: 0.12em;
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: 0.18em;
 }
 
 .weeklyPeriod {
   font-size: 11px;
-  color: var(--ink-soft);
+  color: var(--night-soft);
   font-variant-numeric: tabular-nums;
 }
 
 .weeklyStats {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  margin-top: 14px;
-  border-top: 1px solid var(--rule);
+  gap: 1px;
+  margin-top: 16px;
+  background: var(--night-rule);
+  border: 1px solid var(--night-rule);
 }
 
 .weeklyStats > div {
-  padding: 10px 10px 10px 0;
-  border-bottom: 1px solid var(--rule);
+  padding: 12px 14px;
+  background: var(--night-2);
 }
 
 .weeklyStats dt {
   font-size: 10px;
-  letter-spacing: 0.08em;
-  color: var(--ink-soft);
+  letter-spacing: 0.12em;
+  color: var(--night-soft);
 }
 
 .weeklyStats dd {
-  margin-top: 3px;
+  margin-top: 4px;
   font-family: var(--font-mincho);
   font-size: 20px;
   line-height: 1.2;
@@ -293,17 +420,18 @@
 }
 
 .weeklyExtremes {
-  margin-top: 12px;
+  margin-top: 14px;
   font-size: 12px;
-  color: var(--ink-soft);
+  color: var(--night-soft);
   font-variant-numeric: tabular-nums;
 }
 
 .weeklyAnalysis {
   margin-top: 14px;
-  font-size: 13px;
-  line-height: 1.9;
-  color: var(--ink-soft);
+  font-family: var(--font-mincho);
+  font-size: 14px;
+  line-height: 2;
+  color: var(--night-ink);
 }
 
 .weeklyAnalysis p + p {
@@ -311,94 +439,107 @@
 }
 
 .warning {
-  margin-top: 16px;
-  padding: 8px 12px;
-  border: 1px solid var(--accent-warn);
-  color: var(--accent-warn);
+  margin-top: 18px;
+  padding: 9px 14px;
+  border: 1px solid var(--stage-awake);
+  color: var(--stage-awake);
   font-size: 12px;
   letter-spacing: 0.04em;
 }
 
-.stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  margin-top: 20px;
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
+/* ---- 昼：歩行 ---- */
+.walk {
+  background: var(--paper);
+  color: var(--ink);
+  padding-bottom: 44px;
 }
 
-.stats > div {
-  padding: 12px 0 12px 12px;
+.walkMain {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
 }
 
-.stats > div:first-child {
-  padding-left: 0;
-}
-
-.stats > div + div {
-  border-left: 1px solid var(--rule);
-}
-
-.stats dt {
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  color: var(--ink-soft);
-}
-
-.statValue {
-  margin-top: 4px;
+.steps {
+  margin-top: 14px;
   font-family: var(--font-mincho);
-  font-size: 26px;
-  line-height: 1.1;
+  font-size: 56px;
+  line-height: 1;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
 
-.statUnit {
+.steps .statUnit {
+  font-size: 15px;
+  margin-left: 6px;
+}
+
+.stepsNote {
   font-family: var(--font-sans);
-  font-size: 11px;
-  margin-left: 2px;
-  color: var(--ink-soft);
-}
-
-.statNote {
-  margin-top: 2px;
   font-size: 10px;
+  margin-left: 6px;
   color: var(--ink-soft);
-}
-
-.walk {
-  padding-top: 20px;
-  padding-bottom: 28px;
 }
 
 .stepsGoal {
-  margin-top: 7px;
-  max-width: 220px;
+  margin-top: 16px;
 }
 
 .stepsGoalBar {
-  height: 3px;
-  background: var(--rule);
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--paper-rule);
   overflow: hidden;
 }
 
 .stepsGoalBar span {
   display: block;
   height: 100%;
-  background: #2d3f63;
+  border-radius: 3px;
+  background: var(--clay);
 }
 
 .stepsGoalNote {
-  margin-top: 5px;
-  font-size: 10px;
+  margin-top: 8px;
+  font-size: 11px;
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
 
-.stepsWeek {
+.walkBreakdown {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
   margin-top: 24px;
-  padding-top: 15px;
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--paper-rule);
+  border-bottom: 1px solid var(--paper-rule);
+  font-family: var(--font-mincho);
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+}
+
+.walkBreakdown li {
+  padding: 14px 0;
+  line-height: 1.1;
+}
+
+.walkBreakdown li + li {
+  padding-left: 16px;
+  border-left: 1px solid var(--paper-rule);
+}
+
+.walkLabel {
+  display: block;
+  margin-bottom: 6px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--ink-soft);
+}
+
+.stepsWeek {
+  margin-top: 30px;
 }
 
 .stepsWeekHeadingRow {
@@ -410,12 +551,13 @@
 
 .stepsWeekHeading {
   font-family: var(--font-mincho);
+  font-weight: 600;
   font-size: 15px;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.18em;
 }
 
 .stepsWeekAverage {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
@@ -424,10 +566,10 @@
   position: relative;
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  height: 122px;
-  margin-top: 12px;
-  margin-bottom: 22px;
-  border-bottom: 1px solid var(--rule);
+  height: 150px;
+  margin-top: 26px;
+  margin-bottom: 26px;
+  border-bottom: 1px solid var(--ink);
 }
 
 .stepsDay {
@@ -439,14 +581,15 @@
 }
 
 .stepsBar {
-  width: 16px;
+  width: 44%;
+  max-width: 26px;
   min-height: 0;
-  border-radius: 3px 3px 0 0;
-  background: #7899b8;
+  border-radius: 4px 4px 0 0;
+  background: var(--sand);
 }
 
 .stepsBarYesterday {
-  background: #2d3f63;
+  background: var(--clay);
 }
 
 .stepsBarValue {
@@ -462,14 +605,14 @@
 
 .stepsDayLabel {
   position: absolute;
-  bottom: -17px;
-  font-size: 10px;
+  bottom: -19px;
+  font-size: 11px;
   line-height: 1;
   color: var(--ink-soft);
 }
 
 .stepsDayLabelYesterday {
-  color: var(--ink);
+  color: var(--clay);
   font-weight: 600;
 }
 
@@ -477,43 +620,16 @@
   position: absolute;
   left: 0;
   right: 0;
-  border-top: 1px dashed #9aa7b5;
-  opacity: 0.8;
+  border-top: 1px dashed rgba(27, 27, 27, 0.35);
   pointer-events: none;
 }
 
-.walkMain {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-}
-
-.steps {
-  font-family: var(--font-mincho);
-  font-size: 24px;
-  font-variant-numeric: tabular-nums;
-}
-
-.stepsNote {
-  font-family: var(--font-sans);
-  font-size: 10px;
-  margin-left: 6px;
-  color: var(--ink-soft);
-}
-
-.walkBreakdown {
-  list-style: none;
-  display: flex;
-  gap: 16px;
-  font-family: var(--font-mincho);
-  font-size: 18px;
-  font-variant-numeric: tabular-nums;
-}
-
-.walkLabel {
-  font-family: var(--font-sans);
-  font-size: 11px;
-  margin-right: 5px;
+.stepsAverageLine span {
+  position: absolute;
+  right: 0;
+  top: -16px;
+  font-size: 9px;
+  letter-spacing: 0.1em;
   color: var(--ink-soft);
 }
 
@@ -530,10 +646,10 @@
   color: var(--ink-faint);
 }
 
-/* ---- Tablet (431px – 1023px): same structure, roomier margins ---- */
+/* ---- Tablet (431px – 1023px) ---- */
 @media (min-width: 431px) {
   .section {
-    padding: 34px var(--gutter) 0;
+    padding: 44px var(--gutter) 48px;
   }
 
   .heading {
@@ -541,7 +657,7 @@
   }
 
   .hero {
-    font-size: 76px;
+    font-size: 88px;
   }
 
   .heroUnit {
@@ -549,53 +665,49 @@
   }
 
   .statValue {
-    font-size: 30px;
+    font-size: 32px;
   }
 
-  .walk {
-    padding-top: 26px;
-    padding-bottom: 40px;
+  .weeklyStats {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .steps {
+    font-size: 68px;
   }
 }
 
-/* ---- Desktop (1024px+): sleep and walking side by side ---- */
+/* ---- Desktop (1024px+): 夜と昼を左右に ---- */
 @media (min-width: 1024px) {
   .records {
     display: grid;
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    padding: 56px var(--gutter) 88px;
   }
 
   .records > :only-child {
     grid-column: 1 / -1;
   }
 
-  .section {
-    padding: 0;
+  .night {
+    padding: 72px 64px 96px var(--gutter);
   }
 
-  .records > .section + .section {
-    margin-left: 56px;
-    padding-left: 56px;
-    border-left: 1px solid var(--rule);
+  .walk {
+    padding: 72px var(--gutter) 96px 56px;
   }
 
   .heading {
     font-size: 20px;
-    letter-spacing: 0.22em;
+    letter-spacing: 0.28em;
   }
 
   .headingMeta {
     font-size: 14px;
   }
 
-  .stale {
-    font-size: 12px;
-  }
-
   .hero {
-    margin-top: 18px;
-    font-size: 104px;
+    margin-top: 26px;
+    font-size: 112px;
   }
 
   .heroUnit {
@@ -603,68 +715,24 @@
   }
 
   .stages {
-    margin-top: 28px;
+    margin-top: 34px;
   }
 
   .stageBar {
-    height: 10px;
+    height: 8px;
   }
 
   .legend {
-    gap: 24px;
-    margin-top: 12px;
-    font-size: 13px;
-  }
-
-  .explanationText {
-    padding-top: 18px;
-    font-size: 13px;
-  }
-
-  .stageGraph {
-    margin-top: 24px;
-  }
-
-  .stageTimes {
-    font-size: 12px;
-  }
-
-  .weekly {
-    margin-top: 34px;
-    padding-top: 22px;
-  }
-
-  .weeklyHeading {
-    font-size: 18px;
-  }
-
-  .weeklyPeriod {
-    font-size: 12px;
-  }
-
-  .weeklyStats {
-    grid-template-columns: repeat(4, 1fr);
-  }
-
-  .weeklyStats dd {
-    font-size: 22px;
-  }
-
-  .weeklyAnalysis {
-    font-size: 14px;
-  }
-
-  .warning {
-    margin-top: 22px;
+    gap: 26px;
     font-size: 13px;
   }
 
   .stats {
-    margin-top: 32px;
+    margin-top: 40px;
   }
 
   .stats > div {
-    padding: 18px 0 18px 20px;
+    padding: 20px 0 18px 22px;
   }
 
   .stats dt {
@@ -672,7 +740,7 @@
   }
 
   .statValue {
-    font-size: 36px;
+    font-size: 38px;
   }
 
   .statUnit {
@@ -683,48 +751,79 @@
     font-size: 11px;
   }
 
-  /* Walking becomes a column of its own: heading, steps, then the breakdown. */
-  .walk {
-    flex-direction: column;
-    justify-content: flex-start;
-    align-items: stretch;
-    gap: 0;
-    padding: 0;
+  .explanationText {
+    font-size: 13px;
   }
 
-  .walkMain {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
+  .stageGraph {
+    margin-top: 34px;
+  }
+
+  .stageTimes {
+    font-size: 12px;
+  }
+
+  .weekly {
+    margin-top: 44px;
+    padding-top: 28px;
+  }
+
+  .weeklyHeading {
+    font-size: 17px;
+  }
+
+  .weeklyPeriod {
+    font-size: 12px;
+  }
+
+  .weeklyStats dd {
+    font-size: 23px;
+  }
+
+  .weeklyAnalysis {
+    font-size: 15px;
   }
 
   .steps {
-    margin-top: 18px;
-    font-size: 72px;
-    line-height: 1;
-    letter-spacing: -0.01em;
+    margin-top: 26px;
+    font-size: 96px;
   }
 
   .steps .statUnit {
-    font-size: 16px;
-    margin-left: 6px;
+    font-size: 18px;
   }
 
-  .stepsNote {
+  .stepsGoalNote {
     font-size: 12px;
   }
 
   .walkBreakdown {
-    margin-top: 32px;
-    padding-top: 18px;
-    border-top: 1px solid var(--rule);
-    gap: 40px;
-    font-size: 30px;
+    margin-top: 34px;
+    font-size: 34px;
+  }
+
+  .walkBreakdown li {
+    padding: 20px 0;
+  }
+
+  .walkBreakdown li + li {
+    padding-left: 24px;
   }
 
   .walkLabel {
     font-size: 12px;
-    margin-right: 8px;
+  }
+
+  .stepsWeek {
+    margin-top: 44px;
+  }
+
+  .stepsWeekHeading {
+    font-size: 17px;
+  }
+
+  .stepsChart {
+    height: 200px;
   }
 
   .empty {

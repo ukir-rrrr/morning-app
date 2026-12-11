@@ -97,6 +97,15 @@ function StageGraph({ sleep }: { sleep: SleepNight }) {
     return [{ ...segment, x1: x(start), x2: x(end) }];
   });
   if (segments.length === 0) return null;
+  const hourTicks: { ms: number; x: number; hour: number }[] = [];
+  const HOUR = 3600000;
+  for (let ms = Math.ceil(startMs / HOUR) * HOUR; ms < endMs; ms += HOUR) {
+    const tickX = x(ms);
+    // Keep clear of the start/end labels at the edges.
+    if (tickX < STAGE_GRAPH_WIDTH * 0.1 || tickX > STAGE_GRAPH_WIDTH * 0.9) continue;
+    const hour = userClock(new Date(ms)).hour;
+    if (hour % 2 === 0) hourTicks.push({ ms, x: tickX, hour });
+  }
 
   return (
     <div className={styles.stageGraph}>
@@ -130,6 +139,16 @@ function StageGraph({ sleep }: { sleep: SleepNight }) {
               />
             );
           })}
+          {hourTicks.map((tick) => (
+            <line
+              key={tick.ms}
+              className={styles.stageHourLine}
+              x1={tick.x}
+              x2={tick.x}
+              y1={4}
+              y2={STAGE_GRAPH_HEIGHT - 4}
+            />
+          ))}
           {segments.slice(1).map((segment, index) => {
             const previous = segments[index];
             if (previous.type === segment.type) return null;
@@ -163,6 +182,15 @@ function StageGraph({ sleep }: { sleep: SleepNight }) {
       </div>
       <div className={styles.stageTimes}>
         <span>{formatClock(userClock(sleep.start))}</span>
+        {hourTicks.map((tick) => (
+          <span
+            key={tick.ms}
+            className={styles.stageHour}
+            style={{ left: `${(tick.x / STAGE_GRAPH_WIDTH) * 100}%` }}
+          >
+            {tick.hour}時
+          </span>
+        ))}
         <span>{formatClock(userClock(sleep.end))}</span>
       </div>
     </div>
@@ -402,7 +430,7 @@ function SleepSection({
 }) {
   if (!sleep) {
     return (
-      <section className={styles.section} aria-label="睡眠">
+      <section className={`${styles.section} ${styles.night}`} aria-label="睡眠">
         <h2 className={styles.heading}>睡眠</h2>
         <p className={styles.empty}>睡眠の記録がまだありません</p>
       </section>
@@ -416,7 +444,7 @@ function SleepSection({
   const spo2 = metrics?.spo2Avg ?? null;
 
   return (
-    <section className={styles.section} aria-label="睡眠">
+    <section className={`${styles.section} ${styles.night}`} aria-label="睡眠">
       <div className={styles.headingRow}>
         <h2 className={styles.heading}>睡眠</h2>
         <p className={styles.headingMeta}>
@@ -513,7 +541,9 @@ function WeeklyStepsChart({ walking }: { walking: Walking }) {
               <span
                 className={styles.stepsAverageLine}
                 style={{ bottom: `${Math.min((average / max) * 100, 100)}%` }}
-              />
+              >
+                <span>平均</span>
+              </span>
             )}
             {walking.week.map((point) => {
               const height = point.steps !== null ? Math.max((point.steps / max) * 100, point.steps > 0 ? 3 : 0) : 0;
@@ -551,12 +581,13 @@ function WalkSection({ walking }: { walking: Walking }) {
   return (
     <section className={`${styles.section} ${styles.walk}`} aria-label="歩行">
       <div className={styles.walkMain}>
-        <h2 className={styles.heading}>歩行</h2>
+        <h2 className={styles.heading}>
+          歩行<span className={styles.headingSub}>昨日</span>
+        </h2>
         {walking.steps !== null && (
           <p className={styles.steps}>
             {walking.steps.toLocaleString("ja-JP")}
             <span className={styles.statUnit}>歩</span>
-            <span className={styles.stepsNote}>昨日</span>
           </p>
         )}
       </div>
@@ -567,7 +598,9 @@ function WalkSection({ walking }: { walking: Walking }) {
             const minutes = walking.minutes[key];
             return (
               <li key={key}>
-                <span className={styles.walkLabel}>{WALK_WINDOWS[key].label}</span>
+                <span className={styles.walkLabel}>
+                  {WALK_WINDOWS[key].label}のウォーキング
+                </span>
                 {minutes !== null ? (
                   <>
                     {Math.round(minutes)}
@@ -618,7 +651,7 @@ export function Records({ data }: { data: MorningData }) {
 export function RecordsSkeleton() {
   return (
     <div className={styles.records}>
-      <section className={styles.section} aria-busy>
+      <section className={`${styles.section} ${styles.night}`} aria-busy>
         <h2 className={styles.heading}>睡眠</h2>
         <p className={styles.empty}>読み込み中…</p>
       </section>
