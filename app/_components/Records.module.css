@@ -5,10 +5,11 @@
  */
 
 .records {
-  --paper: #f6f3ec;
-  --paper-deep: #efeae0;
-  --line: #ddd5c6;
-  --line-soft: #e8e2d6;
+  --paper: #f5f5f1;
+  --paper-deep: #ecece6;
+  --line: #d9d9d1;
+  --line-soft: #e6e6df;
+  --tile: #fafaf7;
   --navy: #2d3f63;
   --ochre: #b7853f;
   --stage-deep: #2d3f63;
@@ -278,7 +279,7 @@
   padding: 10px 10px 8px;
   border: 1px solid var(--line);
   border-top: 2px solid var(--ink);
-  background: #fbf9f4;
+  background: var(--tile);
   text-align: left;
   transition:
     background-color 160ms ease,
@@ -363,7 +364,7 @@
   margin-top: 8px;
   padding: 12px 14px;
   border-left: 2px solid var(--ochre);
-  background: #fbf9f4;
+  background: var(--tile);
   font-size: 12px;
   line-height: 1.85;
   color: var(--ink-soft);
@@ -520,7 +521,7 @@
   content: "";
   order: 1;
   flex: 1;
-  border-bottom: 1px dotted #b9ae9b;
+  border-bottom: 1px dotted #b4b4aa;
   transform: translateY(-4px);
 }
 
