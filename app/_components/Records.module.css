@@ -1,5 +1,25 @@
+/*
+ * Design C — 文字盤
+ * 生成りの紙に、計器のような細い線。睡眠は時計の文字盤、歩数は物差しで読む。
+ */
+
+.records {
+  --paper: #f6f3ec;
+  --paper-deep: #efeae0;
+  --line: #ddd5c6;
+  --line-soft: #e8e2d6;
+  --navy: #2d3f63;
+  --ochre: #b7853f;
+  --stage-deep: #2d3f63;
+  --stage-light: #7d98b8;
+  --stage-rem: #b9cde0;
+  --stage-awake: #c99a5b;
+
+  background: var(--paper);
+}
+
 .section {
-  padding: 26px 24px 0;
+  padding: 32px 24px 8px;
 }
 
 .headingRow {
@@ -7,328 +27,222 @@
   justify-content: space-between;
   align-items: baseline;
   gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ink);
 }
 
 .heading {
   font-family: var(--font-mincho);
   font-weight: 600;
-  font-size: 17px;
-  letter-spacing: 0.18em;
+  font-size: 18px;
+  letter-spacing: 0.3em;
 }
 
 .headingMeta {
   display: flex;
   gap: 10px;
   align-items: baseline;
-  font-size: 13px;
-  letter-spacing: 0.04em;
+  font-size: 11px;
+  letter-spacing: 0.16em;
   color: var(--ink-soft);
-  font-variant-numeric: tabular-nums;
 }
 
 .stale {
-  font-size: 11px;
   color: var(--accent-warn);
 }
 
-.hero {
-  margin-top: 10px;
-  font-family: var(--font-mincho);
-  font-size: 64px;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  font-feature-settings: "palt";
-}
-
-.heroUnit {
-  font-size: 20px;
-  letter-spacing: 0.04em;
-  margin: 0 0.25em 0 0.12em;
-}
-
-.stages {
-  margin-top: 18px;
-}
-
-.stageBar {
-  display: flex;
-  height: 8px;
-  gap: 2px;
-}
-
-.stageBar > span {
-  flex-basis: 0;
-}
-
-.deep {
-  background: #2d3f63;
-}
-
-.light {
-  background: #7899b8;
-}
-
-.rem {
-  background: #bdd2e4;
-}
-
-.legend {
-  list-style: none;
-  display: flex;
-  gap: 18px;
-  margin-top: 10px;
-  font-size: 12px;
-  color: var(--ink-soft);
-}
-
-.legend li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-}
-
-.legendValue {
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-
-.statToggle {
-  display: inline-flex;
-  align-items: center;
-  margin-top: 4px;
-  padding: 2px 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink-faint);
-  cursor: pointer;
-  font: inherit;
-  font-size: 10px;
-  line-height: 1;
-}
-
-.statToggle:hover {
-  color: var(--ink-soft);
-}
-
-.statToggleIcon {
-  display: inline-block;
-  transition: transform 180ms ease;
-}
-
-.statToggleOpen {
-  transform: rotate(180deg);
-}
-
-.explanationShell {
+/* ---- 文字盤 ---- */
+.sleepTop {
   display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    grid-template-rows 240ms ease,
-    opacity 180ms ease;
+  gap: 8px;
 }
 
-.explanationShellOpen {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-
-.explanationInner {
-  min-height: 0;
-  overflow: hidden;
-}
-
-.explanationText {
-  padding-top: 14px;
-  font-size: 12px;
-  line-height: 1.8;
-  color: var(--ink-soft);
-}
-
-.explanationText p + p {
-  margin-top: 6px;
-}
-
-.explanationMeaning {
-  color: var(--ink);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .statToggleIcon,
-  .explanationShell {
-    transition: none;
-  }
-}
-
-.stageGraph {
-  margin-top: 18px;
-}
-
-.stageGraphBody {
-  display: grid;
-  grid-template-columns: 42px minmax(0, 1fr);
-  align-items: stretch;
-}
-
-.stageLabels {
+.dial {
   position: relative;
-  color: var(--ink-soft);
-  font-size: 11px;
-  letter-spacing: 0.04em;
+  width: min(100%, 320px);
+  margin: 18px auto 0;
+  aspect-ratio: 1;
 }
 
-.stageLabels span {
-  position: absolute;
-  left: 0;
-  transform: translateY(-50%);
-  white-space: nowrap;
-  line-height: 1;
-}
-
-.stageGraphSvg {
+.dialSvg {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  overflow: visible;
 }
 
-.stageGrid {
-  stroke: #e6e1da;
+.dialTick {
+  stroke: var(--line);
   stroke-width: 1;
 }
 
-.stageConnector {
-  stroke: #9aa7b5;
+.dialTickMajor {
+  stroke: var(--ink);
+  stroke-width: 1.4;
+}
+
+.dialTrack {
+  fill: none;
+  stroke: var(--paper-deep);
+  stroke-width: 16;
+}
+
+.dialArc {
+  fill: none;
+  stroke-width: 16;
+}
+
+.dialDeep {
+  stroke: var(--stage-deep);
+}
+
+.dialLight {
+  stroke: var(--stage-light);
+}
+
+.dialRem {
+  stroke: var(--stage-rem);
+}
+
+.dialAwake {
+  stroke: var(--stage-awake);
+}
+
+.dialMarkStart {
+  fill: var(--paper);
+  stroke: var(--ink);
   stroke-width: 1.5;
-  opacity: 0.55;
 }
 
-.stageSegment {
-  stroke-width: 9;
-  stroke-linecap: round;
+.dialMarkEnd {
+  fill: var(--ochre);
+  stroke: var(--paper);
+  stroke-width: 2;
 }
 
-.graphAwake {
-  stroke: #c49a6c;
-}
-
-.graphRem {
-  stroke: #bdd2e4;
-}
-
-.graphLight {
-  stroke: #7899b8;
-}
-
-.graphDeep {
-  stroke: #2d3f63;
-}
-
-.stageTimes {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 4px;
-  margin-left: 42px;
-  padding: 0 1.25%;
-  font-size: 11px;
-  color: var(--ink-soft);
-  font-variant-numeric: tabular-nums;
-}
-
-
-.weekly {
-  margin-top: 28px;
-  padding-top: 18px;
-  border-top: 1px solid var(--rule);
-}
-
-.weeklyHeadingRow {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-}
-
-.weeklyHeading {
+.dialNumeral {
   font-family: var(--font-mincho);
-  font-size: 16px;
-  letter-spacing: 0.12em;
+  font-size: 15px;
+  fill: var(--ink-soft);
+  text-anchor: middle;
+  dominant-baseline: central;
 }
 
-.weeklyPeriod {
-  font-size: 11px;
+.dialCenter {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.hero {
+  font-family: var(--font-mincho);
+  font-size: 44px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-feature-settings: "palt";
+  white-space: nowrap;
+}
+
+.heroUnit {
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  margin: 0 0.2em 0 0.1em;
+  color: var(--ink-soft);
+}
+
+.dialRange {
+  margin-top: 10px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
 
-.weeklyStats {
+/* ---- ステージの内訳 ---- */
+.stageList {
+  list-style: none;
+  margin-top: 10px;
+}
+
+.stageList li {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  margin-top: 14px;
-  border-top: 1px solid var(--rule);
+  grid-template-columns: 1fr auto 44px;
+  align-items: baseline;
+  column-gap: 12px;
+  padding: 10px 0 9px;
+  border-bottom: 1px solid var(--line-soft);
 }
 
-.weeklyStats > div {
-  padding: 10px 10px 10px 0;
-  border-bottom: 1px solid var(--rule);
-}
-
-.weeklyStats dt {
-  font-size: 10px;
-  letter-spacing: 0.08em;
+.stageListLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  letter-spacing: 0.1em;
   color: var(--ink-soft);
 }
 
-.weeklyStats dd {
-  margin-top: 3px;
+.stageListValue {
   font-family: var(--font-mincho);
   font-size: 20px;
-  line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
 
-.weeklyExtremes {
-  margin-top: 12px;
-  font-size: 12px;
+.stageListShare {
+  font-size: 11px;
+  text-align: right;
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
 
-.weeklyAnalysis {
-  margin-top: 14px;
-  font-size: 13px;
-  line-height: 1.9;
-  color: var(--ink-soft);
+.stageListBar {
+  grid-column: 1 / -1;
+  height: 2px;
+  margin-top: 8px;
+  background: var(--line-soft);
 }
 
-.weeklyAnalysis p + p {
-  margin-top: 4px;
+.stageListBar span {
+  display: block;
+  height: 100%;
 }
 
-.warning {
-  margin-top: 16px;
-  padding: 8px 12px;
-  border: 1px solid var(--accent-warn);
-  color: var(--accent-warn);
-  font-size: 12px;
-  letter-spacing: 0.04em;
+.deep {
+  background: var(--stage-deep);
+}
+
+.light {
+  background: var(--stage-light);
+}
+
+.rem {
+  background: var(--stage-rem);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* ---- 3指標 ---- */
+.sleepStats {
+  margin-top: 18px;
 }
 
 .stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  margin-top: 20px;
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--line);
 }
 
 .stats > div {
-  padding: 12px 0 12px 12px;
+  padding: 12px 0 10px 12px;
 }
 
 .stats > div:first-child {
@@ -336,13 +250,17 @@
 }
 
 .stats > div + div {
-  border-left: 1px solid var(--rule);
+  border-left: 1px solid var(--line);
 }
 
 .stats dt {
-  font-size: 11px;
-  letter-spacing: 0.12em;
+  font-size: 10px;
+  letter-spacing: 0.16em;
   color: var(--ink-soft);
+}
+
+.stats dd {
+  position: relative;
 }
 
 .statValue {
@@ -366,68 +284,405 @@
   color: var(--ink-soft);
 }
 
-.walk {
-  padding-top: 20px;
-  padding-bottom: 28px;
+.spark {
+  display: block;
+  width: 100%;
+  max-width: 120px;
+  height: 22px;
+  margin-top: 8px;
+  overflow: visible;
 }
 
-.stepsGoal {
-  margin-top: 7px;
-  max-width: 220px;
+.sparkLine {
+  fill: none;
+  stroke: var(--stage-light);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }
 
-.stepsGoalBar {
-  height: 3px;
-  background: var(--rule);
+.sparkDot {
+  fill: var(--ochre);
+}
+
+.statToggle {
+  position: absolute;
+  top: -20px;
+  right: 8px;
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: pointer;
+  font: inherit;
+  font-size: 9px;
+  line-height: 1;
+}
+
+.statToggle:hover {
+  color: var(--ochre);
+}
+
+.statToggleIcon {
+  display: inline-block;
+  transition: transform 180ms ease;
+}
+
+.statToggleOpen {
+  transform: rotate(180deg);
+  color: var(--ochre);
+}
+
+.explanationShell {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 240ms ease,
+    opacity 180ms ease;
+}
+
+.explanationShellOpen {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.explanationInner {
+  min-height: 0;
   overflow: hidden;
 }
 
-.stepsGoalBar span {
-  display: block;
-  height: 100%;
-  background: #2d3f63;
+.explanationText {
+  padding: 14px 0 4px;
+  font-size: 12px;
+  line-height: 1.85;
+  color: var(--ink-soft);
 }
 
-.stepsGoalNote {
-  margin-top: 5px;
+.explanationText p + p {
+  margin-top: 6px;
+}
+
+.explanationMeaning {
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .statToggleIcon,
+  .explanationShell {
+    transition: none;
+  }
+}
+
+/* ---- 小見出しつきのブロック ---- */
+.block {
+  margin-top: 30px;
+}
+
+.blockHeading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-mincho);
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: 0.2em;
+}
+
+.blockHeading::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+
+/* ---- 眠りの深さ ---- */
+.stageGraph {
+  margin-top: 14px;
+}
+
+.stageGraphBody {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  height: 110px;
+}
+
+.stageLabels {
+  position: relative;
   font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+
+.stageLabels span {
+  position: absolute;
+  left: 0;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.stageGraphSvg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.stageGrid {
+  stroke: var(--line-soft);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.stageHourLine {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.stageLine {
+  fill: none;
+  stroke: var(--navy);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.stageAwake {
+  stroke: var(--stage-awake);
+  stroke-width: 6;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.stageTimes {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  margin-left: 34px;
+  font-size: 11px;
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
 
-.stepsWeek {
-  margin-top: 24px;
-  padding-top: 15px;
-  border-top: 1px solid var(--rule);
+.stageHour {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 10px;
+  color: var(--ink-faint);
+}
+
+/* ---- 今週の睡眠：目次のような点線リーダー ---- */
+.weeklyHeadingRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.weeklyPeriod {
+  font-size: 11px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.weeklyStats {
+  display: grid;
+  grid-template-columns: 1fr;
+  column-gap: 32px;
+  margin-top: 12px;
+}
+
+.weeklyStats > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 0;
+}
+
+.weeklyStats > div::after {
+  content: "";
+  order: 1;
+  flex: 1;
+  border-bottom: 1px dotted #b9ae9b;
+  transform: translateY(-4px);
+}
+
+.weeklyStats dt {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+}
+
+.weeklyStats dd {
+  order: 2;
+  font-family: var(--font-mincho);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.weeklyExtremes {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.weeklyAnalysis {
+  margin-top: 16px;
+  padding: 14px 16px;
+  background: var(--paper-deep);
+  font-size: 13px;
+  line-height: 1.9;
+}
+
+.weeklyAnalysis p + p {
+  margin-top: 4px;
+}
+
+.warning {
+  margin-top: 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--accent-warn);
+  color: var(--accent-warn);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+/* ---- 歩行 ---- */
+.walk {
+  padding-top: 40px;
+  padding-bottom: 40px;
+}
+
+.walkMain {
+  display: block;
+}
+
+.steps {
+  margin-top: 18px;
+  font-family: var(--font-mincho);
+  font-size: 60px;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.steps .statUnit {
+  font-size: 15px;
+  margin-left: 6px;
+}
+
+.stepsGoal {
+  margin-top: 18px;
+}
+
+.ruler {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 3px;
+}
+
+.rulerCell {
+  position: relative;
+  height: 14px;
+  background: var(--paper-deep);
+  overflow: hidden;
+}
+
+.rulerCell:nth-child(5)::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  border-right: 1px solid var(--line);
+}
+
+.rulerCell > span {
+  display: block;
+  height: 100%;
+  background: var(--navy);
+}
+
+.rulerScale {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 10px;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.rulerScale span:nth-child(2) {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.stepsGoalNote {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.walkBreakdown {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  margin-top: 22px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-mincho);
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.walkBreakdown li {
+  padding: 12px 0;
+  line-height: 1.1;
+}
+
+.walkBreakdown li + li {
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+}
+
+.walkLabel {
+  display: block;
+  margin-bottom: 6px;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--ink-soft);
 }
 
 .stepsWeekHeadingRow {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.stepsWeekHeading {
-  font-family: var(--font-mincho);
-  font-size: 15px;
-  letter-spacing: 0.1em;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .stepsWeekAverage {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
 
+/* 棒ではなく、細い軸と丸（ロリポップ）で */
 .stepsChart {
   position: relative;
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  height: 122px;
-  margin-top: 12px;
-  margin-bottom: 22px;
-  border-bottom: 1px solid var(--rule);
+  height: 150px;
+  margin-top: 26px;
+  margin-bottom: 26px;
+  border-bottom: 1px solid var(--ink);
 }
 
 .stepsDay {
@@ -439,20 +694,41 @@
 }
 
 .stepsBar {
-  width: 16px;
-  min-height: 0;
-  border-radius: 3px 3px 0 0;
-  background: #7899b8;
+  position: relative;
+  width: 2px;
+  background: var(--stage-light);
+}
+
+.stepsBar::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 2px solid var(--stage-light);
+  transform: translateX(-50%);
+  box-sizing: border-box;
 }
 
 .stepsBarYesterday {
-  background: #2d3f63;
+  background: var(--navy);
+}
+
+.stepsBarYesterday::before {
+  width: 14px;
+  height: 14px;
+  top: -7px;
+  border: 0;
+  background: var(--ochre);
 }
 
 .stepsBarValue {
   position: absolute;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, -8px);
   font-size: 10px;
   line-height: 1;
   color: var(--ink-soft);
@@ -462,59 +738,57 @@
 
 .stepsDayLabel {
   position: absolute;
-  bottom: -17px;
-  font-size: 10px;
+  bottom: -19px;
+  font-size: 11px;
   line-height: 1;
   color: var(--ink-soft);
 }
 
 .stepsDayLabelYesterday {
-  color: var(--ink);
+  color: var(--ochre);
   font-weight: 600;
 }
 
+.stepsGoalLine,
 .stepsAverageLine {
   position: absolute;
   left: 0;
   right: 0;
-  border-top: 1px dashed #9aa7b5;
-  opacity: 0.8;
   pointer-events: none;
 }
 
-.walkMain {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
+.stepsGoalLine {
+  border-top: 1px solid var(--line);
 }
 
-.steps {
-  font-family: var(--font-mincho);
-  font-size: 24px;
-  font-variant-numeric: tabular-nums;
+.stepsAverageLine {
+  border-top: 1px dashed var(--stage-light);
 }
 
-.stepsNote {
-  font-family: var(--font-sans);
-  font-size: 10px;
-  margin-left: 6px;
-  color: var(--ink-soft);
+.stepsGoalLine span,
+.stepsAverageLine span {
+  position: absolute;
+  right: 100%;
+  margin-right: 4px;
+  top: -6px;
+  line-height: 1;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: var(--ink-faint);
+  white-space: nowrap;
 }
 
-.walkBreakdown {
-  list-style: none;
-  display: flex;
-  gap: 16px;
-  font-family: var(--font-mincho);
-  font-size: 18px;
-  font-variant-numeric: tabular-nums;
+.stepsChart {
+  margin-left: 26px;
 }
 
-.walkLabel {
-  font-family: var(--font-sans);
-  font-size: 11px;
-  margin-right: 5px;
-  color: var(--ink-soft);
+/* 目標と平均が近いときは、目標のラベルを線の上に逃がす */
+.stepsGoalLine span {
+  top: -12px;
+}
+
+.stepsAverageLine span {
+  top: 0;
 }
 
 .missing {
@@ -530,204 +804,122 @@
   color: var(--ink-faint);
 }
 
-/* ---- Tablet (431px – 1023px): same structure, roomier margins ---- */
+/* ---- Tablet ---- */
 @media (min-width: 431px) {
   .section {
-    padding: 34px var(--gutter) 0;
-  }
-
-  .heading {
-    font-size: 18px;
-  }
-
-  .hero {
-    font-size: 76px;
-  }
-
-  .heroUnit {
-    font-size: 22px;
-  }
-
-  .statValue {
-    font-size: 30px;
+    padding: 40px var(--gutter) 8px;
   }
 
   .walk {
-    padding-top: 26px;
-    padding-bottom: 40px;
+    padding-top: 48px;
+    padding-bottom: 48px;
+  }
+
+  .sleepTop {
+    grid-template-columns: 300px minmax(0, 1fr);
+    align-items: center;
+    gap: 32px;
+  }
+
+  .dial {
+    margin: 22px 0 0;
+  }
+
+  .weeklyStats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .steps {
+    font-size: 72px;
   }
 }
 
-/* ---- Desktop (1024px+): sleep and walking side by side ---- */
+/* ---- Desktop ---- */
 @media (min-width: 1024px) {
   .records {
     display: grid;
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    padding: 56px var(--gutter) 88px;
+    padding: 64px var(--gutter) 96px;
   }
 
   .records > :only-child {
     grid-column: 1 / -1;
   }
 
-  .section {
+  .section,
+  .walk {
     padding: 0;
   }
 
   .records > .section + .section {
-    margin-left: 56px;
-    padding-left: 56px;
-    border-left: 1px solid var(--rule);
+    margin-left: 64px;
   }
 
   .heading {
     font-size: 20px;
-    letter-spacing: 0.22em;
   }
 
-  .headingMeta {
-    font-size: 14px;
+  .sleepTop {
+    grid-template-columns: 340px minmax(0, 1fr);
+    gap: 44px;
   }
 
-  .stale {
-    font-size: 12px;
-  }
-
-  .hero {
-    margin-top: 18px;
-    font-size: 104px;
-  }
-
-  .heroUnit {
-    font-size: 26px;
-  }
-
-  .stages {
+  .dial {
+    width: 340px;
     margin-top: 28px;
   }
 
-  .stageBar {
-    height: 10px;
+  .hero {
+    font-size: 52px;
   }
 
-  .legend {
-    gap: 24px;
-    margin-top: 12px;
-    font-size: 13px;
+  .heroUnit {
+    font-size: 16px;
   }
 
-  .explanationText {
-    padding-top: 18px;
-    font-size: 13px;
+  .statValue {
+    font-size: 30px;
   }
 
-  .stageGraph {
-    margin-top: 24px;
+  .block {
+    margin-top: 40px;
   }
 
-  .stageTimes {
-    font-size: 12px;
+  .blockHeading {
+    font-size: 15px;
   }
 
-  .weekly {
-    margin-top: 34px;
-    padding-top: 22px;
-  }
-
-  .weeklyHeading {
-    font-size: 18px;
-  }
-
-  .weeklyPeriod {
-    font-size: 12px;
+  .stageGraphBody {
+    height: 140px;
   }
 
   .weeklyStats {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(2, 1fr);
   }
 
   .weeklyStats dd {
-    font-size: 22px;
+    font-size: 20px;
   }
 
   .weeklyAnalysis {
     font-size: 14px;
   }
 
-  .warning {
-    margin-top: 22px;
-    font-size: 13px;
-  }
-
-  .stats {
-    margin-top: 32px;
-  }
-
-  .stats > div {
-    padding: 18px 0 18px 20px;
-  }
-
-  .stats dt {
-    font-size: 12px;
-  }
-
-  .statValue {
-    font-size: 36px;
-  }
-
-  .statUnit {
-    font-size: 12px;
-  }
-
-  .statNote {
-    font-size: 11px;
-  }
-
-  /* Walking becomes a column of its own: heading, steps, then the breakdown. */
-  .walk {
-    flex-direction: column;
-    justify-content: flex-start;
-    align-items: stretch;
-    gap: 0;
-    padding: 0;
-  }
-
-  .walkMain {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
-  }
-
   .steps {
-    margin-top: 18px;
-    font-size: 72px;
-    line-height: 1;
-    letter-spacing: -0.01em;
+    margin-top: 28px;
+    font-size: 96px;
   }
 
   .steps .statUnit {
-    font-size: 16px;
-    margin-left: 6px;
-  }
-
-  .stepsNote {
-    font-size: 12px;
+    font-size: 18px;
   }
 
   .walkBreakdown {
     margin-top: 32px;
-    padding-top: 18px;
-    border-top: 1px solid var(--rule);
-    gap: 40px;
     font-size: 30px;
   }
 
-  .walkLabel {
-    font-size: 12px;
-    margin-right: 8px;
-  }
-
-  .empty {
-    font-size: 13px;
+  .stepsChart {
+    height: 200px;
   }
 }

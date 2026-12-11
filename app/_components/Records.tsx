@@ -22,17 +22,8 @@ function sleepRange(sleep: SleepNight): string | null {
   return `${formatClock(userClock(sleep.start))} – ${formatClock(userClock(sleep.end))}`;
 }
 
-function Duration({ minutes }: { minutes: number }) {
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
-  return (
-    <p className={styles.hero}>
-      {h}
-      <span className={styles.heroUnit}>時間</span>
-      {m}
-      <span className={styles.heroUnit}>分</span>
-    </p>
-  );
+function durationParts(minutes: number) {
+  return { h: Math.floor(minutes / 60), m: Math.round(minutes % 60) };
 }
 
 const STAGES = [
@@ -41,128 +32,259 @@ const STAGES = [
   { key: "rem", label: "レム", className: styles.rem },
 ] as const;
 
-function StageBar({ stages }: { stages: NonNullable<SleepNight["stages"]> }) {
-  const total = stages.light + stages.deep + stages.rem;
+const STAGE_CLASS: Record<SleepStageType, string> = {
+  AWAKE: styles.dialAwake,
+  REM: styles.dialRem,
+  LIGHT: styles.dialLight,
+  DEEP: styles.dialDeep,
+};
+
+const DIAL_SIZE = 300;
+const DIAL_CENTER = DIAL_SIZE / 2;
+const DIAL_RADIUS = 118;
+
+/** Angle on a 12-hour face, in radians, 12 o'clock at the top. */
+function dialAngle(instant: Date): number {
+  const { hour, minute } = userClock(instant);
+  return (((hour % 12) * 60 + minute) / 720) * 2 * Math.PI - Math.PI / 2;
+}
+
+function polar(angle: number, radius: number) {
+  return {
+    x: DIAL_CENTER + Math.cos(angle) * radius,
+    y: DIAL_CENTER + Math.sin(angle) * radius,
+  };
+}
+
+function arcPath(from: number, to: number, radius: number): string {
+  let sweep = to - from;
+  if (sweep < 0) sweep += 2 * Math.PI;
+  const start = polar(from, radius);
+  const end = polar(from + sweep, radius);
+  const large = sweep > Math.PI ? 1 : 0;
+  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${radius} ${radius} 0 ${large} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
+}
+
+/** 12時間の文字盤に、寝ていた時間をステージ色の弧で描く。 */
+function SleepDial({ sleep }: { sleep: SleepNight }) {
+  const start = sleep.start;
+  const end = sleep.end;
+  const spanOk =
+    start !== null && end !== null && end > start && end.getTime() - start.getTime() < 12 * 3600000;
+  const segments = spanOk
+    ? sleep.stageSegments.filter((segment) => segment.end > start && segment.start < end)
+    : [];
+  const duration = sleep.minutesAsleep !== null ? durationParts(sleep.minutesAsleep) : null;
+  const ticks = Array.from({ length: 60 }, (_, index) => index);
+
   return (
-    <div className={styles.stages}>
-      <div className={styles.stageBar} role="img" aria-label="睡眠ステージの比率">
-        {STAGES.map(({ key, className }) => (
-          <span
-            key={key}
-            className={className}
-            style={{ flexGrow: stages[key] / total }}
-          />
-        ))}
-      </div>
-      <ul className={styles.legend}>
-        {STAGES.map(({ key, label, className }) => (
-          <li key={key}>
-            <span className={`${styles.dot} ${className}`} aria-hidden />
-            {label}
-            <span className={styles.legendValue}>{stages[key]}分</span>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <figure className={styles.dial}>
+      <svg
+        viewBox={`0 0 ${DIAL_SIZE} ${DIAL_SIZE}`}
+        className={styles.dialSvg}
+        role="img"
+        aria-label={sleepRange(sleep) ?? "睡眠時間"}
+      >
+        {ticks.map((index) => {
+          const angle = (index / 60) * 2 * Math.PI - Math.PI / 2;
+          const major = index % 5 === 0;
+          const outer = polar(angle, 142);
+          const inner = polar(angle, major ? 134 : 138);
+          return (
+            <line
+              key={index}
+              className={major ? styles.dialTickMajor : styles.dialTick}
+              x1={outer.x}
+              y1={outer.y}
+              x2={inner.x}
+              y2={inner.y}
+            />
+          );
+        })}
+        <circle className={styles.dialTrack} cx={DIAL_CENTER} cy={DIAL_CENTER} r={DIAL_RADIUS} />
+        {spanOk && segments.length === 0 && (
+          <path className={`${styles.dialArc} ${styles.dialLight}`} d={arcPath(dialAngle(start), dialAngle(end), DIAL_RADIUS)} />
+        )}
+        {spanOk &&
+          segments.map((segment) => (
+            <path
+              key={segment.start.toISOString()}
+              className={`${styles.dialArc} ${STAGE_CLASS[segment.type]}`}
+              d={arcPath(
+                dialAngle(segment.start < start ? start : segment.start),
+                dialAngle(segment.end > end ? end : segment.end),
+                DIAL_RADIUS,
+              )}
+            />
+          ))}
+        {spanOk &&
+          [start, end].map((instant, index) => {
+            const point = polar(dialAngle(instant), DIAL_RADIUS);
+            return (
+              <circle
+                key={index}
+                className={index === 0 ? styles.dialMarkStart : styles.dialMarkEnd}
+                cx={point.x}
+                cy={point.y}
+                r={index === 0 ? 5 : 6}
+              />
+            );
+          })}
+        {[12, 3, 6, 9].map((hour) => {
+          const point = polar(((hour % 12) / 12) * 2 * Math.PI - Math.PI / 2, 98);
+          return (
+            <text key={hour} className={styles.dialNumeral} x={point.x} y={point.y}>
+              {hour}
+            </text>
+          );
+        })}
+      </svg>
+      <figcaption className={styles.dialCenter}>
+        {duration ? (
+          <p className={styles.hero}>
+            {duration.h}
+            <span className={styles.heroUnit}>時間</span>
+            {duration.m}
+            <span className={styles.heroUnit}>分</span>
+          </p>
+        ) : (
+          <Missing label="睡眠時間なし" />
+        )}
+        {start && end && (
+          <p className={styles.dialRange}>
+            {formatClock(userClock(start))}
+            <span aria-hidden> → </span>
+            {formatClock(userClock(end))}
+          </p>
+        )}
+      </figcaption>
+    </figure>
   );
 }
 
-const STAGE_GRAPH_LEVELS: Record<
-  SleepStageType,
-  { readonly label: string; readonly y: number; readonly className: string }
-> = {
-  AWAKE: { label: "覚醒", y: 16, className: styles.graphAwake },
-  REM: { label: "レム", y: 50, className: styles.graphRem },
-  LIGHT: { label: "浅い", y: 84, className: styles.graphLight },
-  DEEP: { label: "深い", y: 118, className: styles.graphDeep },
-};
-const STAGE_GRAPH_ORDER: readonly SleepStageType[] = ["AWAKE", "REM", "LIGHT", "DEEP"];
-const STAGE_GRAPH_WIDTH = 640;
-const STAGE_GRAPH_HEIGHT = 134;
-const STAGE_GRAPH_LEFT = 8;
-const STAGE_GRAPH_RIGHT = 8;
+function StageBreakdown({ stages }: { stages: NonNullable<SleepNight["stages"]> }) {
+  const total = stages.light + stages.deep + stages.rem;
+  return (
+    <ul className={styles.stageList} aria-label="睡眠ステージの内訳">
+      {STAGES.map(({ key, label, className }) => (
+        <li key={key}>
+          <span className={styles.stageListLabel}>
+            <span className={`${styles.dot} ${className}`} aria-hidden />
+            {label}
+          </span>
+          <span className={styles.stageListValue}>
+            {stages[key]}
+            <span className={styles.statUnit}>分</span>
+          </span>
+          <span className={styles.stageListShare}>{Math.round((stages[key] / total) * 100)}%</span>
+          <span className={styles.stageListBar} aria-hidden>
+            <span className={className} style={{ width: `${(stages[key] / total) * 100}%` }} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
+const STAGE_DEPTH: Record<SleepStageType, number> = { AWAKE: 0, REM: 1, LIGHT: 2, DEEP: 3 };
+const STAGE_DEPTH_LABELS = ["覚醒", "レム", "浅い", "深い"] as const;
+const GRAPH_W = 640;
+const GRAPH_H = 120;
+const GRAPH_TOP = 10;
+const GRAPH_STEP = 33;
+
+/** 眠りの深さを下向きの地形として描くヒプノグラム。 */
 function StageGraph({ sleep }: { sleep: SleepNight }) {
   if (!sleep.start || !sleep.end || sleep.stageSegments.length === 0) return null;
   const startMs = sleep.start.getTime();
   const endMs = sleep.end.getTime();
   if (endMs <= startMs) return null;
-  const plotWidth = STAGE_GRAPH_WIDTH - STAGE_GRAPH_LEFT - STAGE_GRAPH_RIGHT;
-  const x = (time: number) =>
-    STAGE_GRAPH_LEFT + ((time - startMs) / (endMs - startMs)) * plotWidth;
+  const x = (time: number) => ((time - startMs) / (endMs - startMs)) * GRAPH_W;
+  const y = (type: SleepStageType) => GRAPH_TOP + STAGE_DEPTH[type] * GRAPH_STEP;
   const segments = sleep.stageSegments.flatMap((segment) => {
-    const start = Math.max(segment.start.getTime(), startMs);
-    const end = Math.min(segment.end.getTime(), endMs);
-    if (end <= start) return [];
-    return [{ ...segment, x1: x(start), x2: x(end) }];
+    const from = Math.max(segment.start.getTime(), startMs);
+    const to = Math.min(segment.end.getTime(), endMs);
+    return to > from ? [{ type: segment.type, x1: x(from), x2: x(to) }] : [];
   });
   if (segments.length === 0) return null;
+  const line = segments
+    .map((segment, index) => `${index === 0 ? "M" : "L"} ${segment.x1.toFixed(1)} ${y(segment.type)} H ${segment.x2.toFixed(1)}`)
+    .join(" ");
+  const area = `${line} V ${GRAPH_TOP} H ${segments[0].x1.toFixed(1)} Z`;
+  const hours: { ms: number; left: number; hour: number }[] = [];
+  for (let ms = Math.ceil(startMs / 3600000) * 3600000; ms < endMs; ms += 3600000) {
+    const left = (x(ms) / GRAPH_W) * 100;
+    const hour = userClock(new Date(ms)).hour;
+    if (left > 10 && left < 90 && hour % 2 === 0) hours.push({ ms, left, hour });
+  }
+  const gradientId = `depth-${sleep.date}`;
 
   return (
     <div className={styles.stageGraph}>
       <div className={styles.stageGraphBody}>
         <div className={styles.stageLabels}>
-          {STAGE_GRAPH_ORDER.map((type) => {
-            const level = STAGE_GRAPH_LEVELS[type];
-            return (
-              <span key={type} style={{ top: `${(level.y / STAGE_GRAPH_HEIGHT) * 100}%` }}>
-                {level.label}
-              </span>
-            );
-          })}
+          {STAGE_DEPTH_LABELS.map((label, index) => (
+            <span key={label} style={{ top: `${((GRAPH_TOP + index * GRAPH_STEP) / GRAPH_H) * 100}%` }}>
+              {label}
+            </span>
+          ))}
         </div>
         <svg
           className={styles.stageGraphSvg}
-          viewBox={`0 0 ${STAGE_GRAPH_WIDTH} ${STAGE_GRAPH_HEIGHT}`}
+          viewBox={`0 0 ${GRAPH_W} ${GRAPH_H}`}
+          preserveAspectRatio="none"
           role="img"
           aria-label="睡眠ステージの推移"
         >
-          {STAGE_GRAPH_ORDER.map((type) => {
-            const level = STAGE_GRAPH_LEVELS[type];
-            return (
+          <defs>
+            <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor="#2d3f63" stopOpacity="0.04" />
+              <stop offset="100%" stopColor="#2d3f63" stopOpacity="0.32" />
+            </linearGradient>
+          </defs>
+          {STAGE_DEPTH_LABELS.map((label, index) => (
+            <line
+              key={label}
+              className={styles.stageGrid}
+              x1={0}
+              x2={GRAPH_W}
+              y1={GRAPH_TOP + index * GRAPH_STEP}
+              y2={GRAPH_TOP + index * GRAPH_STEP}
+            />
+          ))}
+          {hours.map((tick) => (
+            <line
+              key={tick.ms}
+              className={styles.stageHourLine}
+              x1={(tick.left / 100) * GRAPH_W}
+              x2={(tick.left / 100) * GRAPH_W}
+              y1={0}
+              y2={GRAPH_H}
+            />
+          ))}
+          <path d={area} fill={`url(#${gradientId})`} />
+          <path d={line} className={styles.stageLine} />
+          {segments
+            .filter((segment) => segment.type === "AWAKE")
+            .map((segment) => (
               <line
-                key={type}
-                className={styles.stageGrid}
-                x1={STAGE_GRAPH_LEFT}
-                x2={STAGE_GRAPH_WIDTH - STAGE_GRAPH_RIGHT}
-                y1={level.y}
-                y2={level.y}
-              />
-            );
-          })}
-          {segments.slice(1).map((segment, index) => {
-            const previous = segments[index];
-            if (previous.type === segment.type) return null;
-            const from = STAGE_GRAPH_LEVELS[previous.type];
-            const to = STAGE_GRAPH_LEVELS[segment.type];
-            return (
-              <line
-                key={`join-${index}`}
-                className={styles.stageConnector}
-                x1={previous.x2}
-                x2={previous.x2}
-                y1={from.y}
-                y2={to.y}
-              />
-            );
-          })}
-          {segments.map((segment) => {
-            const level = STAGE_GRAPH_LEVELS[segment.type];
-            return (
-              <line
-                key={segment.start.toISOString()}
-                className={`${styles.stageSegment} ${level.className}`}
+                key={segment.x1}
+                className={styles.stageAwake}
                 x1={segment.x1}
-                x2={segment.x2}
-                y1={level.y}
-                y2={level.y}
+                x2={Math.max(segment.x2, segment.x1 + 2)}
+                y1={GRAPH_TOP}
+                y2={GRAPH_TOP}
               />
-            );
-          })}
+            ))}
         </svg>
       </div>
       <div className={styles.stageTimes}>
         <span>{formatClock(userClock(sleep.start))}</span>
+        {hours.map((tick) => (
+          <span key={tick.ms} className={styles.stageHour} style={{ left: `${tick.left}%` }}>
+            {tick.hour}時
+          </span>
+        ))}
         <span>{formatClock(userClock(sleep.end))}</span>
       </div>
     </div>
@@ -356,9 +478,9 @@ function WeeklySleepBlock({ weekly }: { weekly: WeeklySleep }) {
     },
   ];
   return (
-    <section className={styles.weekly} aria-label="今週の睡眠">
+    <section className={`${styles.weekly} ${styles.block}`} aria-label="今週の睡眠">
       <div className={styles.weeklyHeadingRow}>
-        <h3 className={styles.weeklyHeading}>今週の睡眠</h3>
+        <h3 className={styles.blockHeading}>今週の睡眠</h3>
         <p className={styles.weeklyPeriod}>
           {formatMonthDay(weekly.startDate)}〜{formatMonthDay(weekly.endDate)}・{weekly.days}日分
         </p>
@@ -423,23 +545,18 @@ function SleepSection({
           {sleep.date !== today && (
             <span className={styles.stale}>{formatMonthDay(sleep.date)}の記録</span>
           )}
-          {range ?? <Missing label="時刻なし" />}
+          {range ? "昨夜" : <Missing label="時刻なし" />}
         </p>
       </div>
 
-      {sleep.minutesAsleep !== null ? (
-        <Duration minutes={sleep.minutesAsleep} />
-      ) : (
-        <p className={styles.hero}>
-          <Missing label="睡眠時間なし" />
-        </p>
-      )}
-
-      {sleep.stages ? (
-        <StageBar stages={sleep.stages} />
-      ) : (
-        <p className={styles.empty}>ステージの記録なし</p>
-      )}
+      <div className={styles.sleepTop}>
+        <SleepDial sleep={sleep} />
+        <div className={styles.sleepSide}>
+          {sleep.stages ? (
+            <StageBreakdown stages={sleep.stages} />
+          ) : (
+            <p className={styles.empty}>ステージの記録なし</p>
+          )}
 
       {spo2 !== null && spo2 < SPO2_WARNING_BELOW && (
         <p className={styles.warning} role="note">
@@ -447,18 +564,28 @@ function SleepSection({
         </p>
       )}
 
-      <SleepStats
-        efficiency={efficiency}
-        hrv={metrics?.hrv ?? { kind: "missing" }}
-        restingHr={metrics?.restingHr ?? null}
-        explanations={{
-          efficiency: efficiencyExplanation(sleep, metrics),
-          hrv: hrvExplanation(metrics),
-          restingHr: restingHrExplanation(metrics),
-        }}
-      />
+          <SleepStats
+            efficiency={efficiency}
+            hrv={metrics?.hrv ?? { kind: "missing" }}
+            restingHr={metrics?.restingHr ?? null}
+            explanations={{
+              efficiency: efficiencyExplanation(sleep, metrics),
+              hrv: hrvExplanation(metrics),
+              restingHr: restingHrExplanation(metrics),
+            }}
+            trends={{
+              efficiency: metrics?.efficiencyHistory.map((point) => point.value) ?? [],
+              hrv: metrics?.hrvHistory.map((point) => point.value) ?? [],
+              restingHr: metrics?.restingHrHistory.map((point) => point.value) ?? [],
+            }}
+          />
+        </div>
+      </div>
 
-      <StageGraph sleep={sleep} />
+      <div className={styles.block}>
+        <h3 className={styles.blockHeading}>眠りの深さ</h3>
+        <StageGraph sleep={sleep} />
+      </div>
       {weekly && <WeeklySleepBlock weekly={weekly} />}
     </section>
   );
@@ -467,14 +594,26 @@ function SleepSection({
 function StepGoalProgress({ steps }: { steps: number | null }) {
   if (steps === null) return null;
   const percent = Math.floor((steps * 100) / STEP_GOAL);
-  const width = Math.min((steps / STEP_GOAL) * 100, 100);
+  const units = STEP_GOAL / 1000;
   return (
     <div className={styles.stepsGoal}>
-      <div className={styles.stepsGoalBar} aria-hidden>
-        <span style={{ width: `${width}%` }} />
+      <div className={styles.ruler} aria-hidden>
+        {Array.from({ length: units }, (_, index) => {
+          const fill = Math.min(Math.max(steps / 1000 - index, 0), 1);
+          return (
+            <span key={index} className={styles.rulerCell}>
+              <span style={{ width: `${fill * 100}%` }} />
+            </span>
+          );
+        })}
+      </div>
+      <div className={styles.rulerScale} aria-hidden>
+        <span>0</span>
+        <span>{(STEP_GOAL / 2).toLocaleString("ja-JP")}</span>
+        <span>{STEP_GOAL.toLocaleString("ja-JP")}</span>
       </div>
       <p className={styles.stepsGoalNote}>
-        {`${percent}%（目標 ${STEP_GOAL.toLocaleString("ja-JP")}歩）・${
+        {`目標の${percent}%・${
           steps >= STEP_GOAL
             ? "目標達成"
             : `あと${(STEP_GOAL - steps).toLocaleString("ja-JP")}歩`
@@ -491,11 +630,11 @@ function weekdayLabel(ymd: string): string {
 function WeeklyStepsChart({ walking }: { walking: Walking }) {
   const values = walking.week.flatMap((point) => (point.steps === null ? [] : [point.steps]));
   const average = values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
-  const max = values.length ? Math.max(...values, 1) : 1;
+  const max = values.length ? Math.max(...values, STEP_GOAL) : STEP_GOAL;
   return (
-    <div className={styles.stepsWeek}>
+    <div className={`${styles.stepsWeek} ${styles.block}`}>
       <div className={styles.stepsWeekHeadingRow}>
-        <h3 className={styles.stepsWeekHeading}>1週間の歩数</h3>
+        <h3 className={styles.blockHeading}>1週間の歩数</h3>
         {average !== null && (
           <p className={styles.stepsWeekAverage}>平均 {Math.round(average).toLocaleString("ja-JP")}歩</p>
         )}
@@ -509,11 +648,16 @@ function WeeklyStepsChart({ walking }: { walking: Walking }) {
               .map((point) => `${formatMonthDay(point.date)} ${point.steps === null ? "記録なし" : `${point.steps}歩`}`)
               .join("、")}
           >
+            <span className={styles.stepsGoalLine} style={{ bottom: `${(STEP_GOAL / max) * 100}%` }}>
+              <span>目標</span>
+            </span>
             {average !== null && (
               <span
                 className={styles.stepsAverageLine}
                 style={{ bottom: `${Math.min((average / max) * 100, 100)}%` }}
-              />
+              >
+                <span>平均</span>
+              </span>
             )}
             {walking.week.map((point) => {
               const height = point.steps !== null ? Math.max((point.steps / max) * 100, point.steps > 0 ? 3 : 0) : 0;
@@ -551,12 +695,14 @@ function WalkSection({ walking }: { walking: Walking }) {
   return (
     <section className={`${styles.section} ${styles.walk}`} aria-label="歩行">
       <div className={styles.walkMain}>
-        <h2 className={styles.heading}>歩行</h2>
+        <div className={styles.headingRow}>
+          <h2 className={styles.heading}>歩行</h2>
+          <p className={styles.headingMeta}>昨日</p>
+        </div>
         {walking.steps !== null && (
           <p className={styles.steps}>
             {walking.steps.toLocaleString("ja-JP")}
             <span className={styles.statUnit}>歩</span>
-            <span className={styles.stepsNote}>昨日</span>
           </p>
         )}
       </div>
@@ -567,7 +713,7 @@ function WalkSection({ walking }: { walking: Walking }) {
             const minutes = walking.minutes[key];
             return (
               <li key={key}>
-                <span className={styles.walkLabel}>{WALK_WINDOWS[key].label}</span>
+                <span className={styles.walkLabel}>{WALK_WINDOWS[key].label}のウォーキング</span>
                 {minutes !== null ? (
                   <>
                     {Math.round(minutes)}
