@@ -10,7 +10,10 @@ import {
   type WeeklySleep,
 } from "@/lib/morning-data";
 import { formatClock, formatMonthDay, userClock } from "@/lib/time";
+import { Tooltip } from "@mantine/core";
+import MantineShell from "./MantineShell";
 import SleepStats, { type MetricExplanation } from "./SleepStats";
+import SleepTabs from "./SleepTabs";
 import styles from "./Records.module.css";
 
 function Missing({ label = "データなし" }: { label?: string }) {
@@ -37,6 +40,13 @@ const STAGE_CLASS: Record<SleepStageType, string> = {
   REM: styles.dialRem,
   LIGHT: styles.dialLight,
   DEEP: styles.dialDeep,
+};
+
+const STAGE_NAME: Record<SleepStageType, string> = {
+  AWAKE: "覚醒",
+  REM: "レム",
+  LIGHT: "浅い",
+  DEEP: "深い",
 };
 
 const DIAL_SIZE = 300;
@@ -106,17 +116,21 @@ function SleepDial({ sleep }: { sleep: SleepNight }) {
           <path className={`${styles.dialArc} ${styles.dialLight}`} d={arcPath(dialAngle(start), dialAngle(end), DIAL_RADIUS)} />
         )}
         {spanOk &&
-          segments.map((segment) => (
-            <path
-              key={segment.start.toISOString()}
-              className={`${styles.dialArc} ${STAGE_CLASS[segment.type]}`}
-              d={arcPath(
-                dialAngle(segment.start < start ? start : segment.start),
-                dialAngle(segment.end > end ? end : segment.end),
-                DIAL_RADIUS,
-              )}
-            />
-          ))}
+          segments.map((segment) => {
+            const from = segment.start < start ? start : segment.start;
+            const to = segment.end > end ? end : segment.end;
+            return (
+              <Tooltip
+                key={segment.start.toISOString()}
+                label={`${STAGE_NAME[segment.type]}　${formatClock(userClock(from))}–${formatClock(userClock(to))}`}
+              >
+                <path
+                  className={`${styles.dialArc} ${STAGE_CLASS[segment.type]}`}
+                  d={arcPath(dialAngle(from), dialAngle(to), DIAL_RADIUS)}
+                />
+              </Tooltip>
+            );
+          })}
         {spanOk &&
           [start, end].map((instant, index) => {
             const point = polar(dialAngle(instant), DIAL_RADIUS);
@@ -537,18 +551,20 @@ function SleepSection({
       : null;
   const spo2 = metrics?.spo2Avg ?? null;
 
-  return (
-    <section className={styles.section} aria-label="睡眠">
-      <div className={styles.headingRow}>
-        <h2 className={styles.heading}>睡眠</h2>
-        <p className={styles.headingMeta}>
-          {sleep.date !== today && (
-            <span className={styles.stale}>{formatMonthDay(sleep.date)}の記録</span>
-          )}
-          {range ? "昨夜" : <Missing label="時刻なし" />}
-        </p>
-      </div>
+  const header = (
+    <div className={styles.headingGroup}>
+      <h2 className={styles.heading}>睡眠</h2>
+      <p className={styles.headingMeta}>
+        {sleep.date !== today && (
+          <span className={styles.stale}>{formatMonthDay(sleep.date)}の記録</span>
+        )}
+        {range ?? <Missing label="時刻なし" />}
+      </p>
+    </div>
+  );
 
+  const night = (
+    <>
       <div className={styles.sleepTop}>
         <SleepDial sleep={sleep} />
         <div className={styles.sleepSide}>
@@ -558,11 +574,11 @@ function SleepSection({
             <p className={styles.empty}>ステージの記録なし</p>
           )}
 
-      {spo2 !== null && spo2 < SPO2_WARNING_BELOW && (
-        <p className={styles.warning} role="note">
-          SpO2 平均 {spo2.toFixed(1)}%（{SPO2_WARNING_BELOW}% 未満）
-        </p>
-      )}
+          {spo2 !== null && spo2 < SPO2_WARNING_BELOW && (
+            <p className={styles.warning} role="note">
+              SpO2 平均 {spo2.toFixed(1)}%（{SPO2_WARNING_BELOW}% 未満）
+            </p>
+          )}
 
           <SleepStats
             efficiency={efficiency}
@@ -586,7 +602,16 @@ function SleepSection({
         <h3 className={styles.blockHeading}>眠りの深さ</h3>
         <StageGraph sleep={sleep} />
       </div>
-      {weekly && <WeeklySleepBlock weekly={weekly} />}
+    </>
+  );
+
+  return (
+    <section className={styles.section} aria-label="睡眠">
+      <SleepTabs
+        header={header}
+        night={night}
+        week={weekly ? <WeeklySleepBlock weekly={weekly} /> : null}
+      />
     </section>
   );
 }
@@ -669,10 +694,14 @@ function WeeklyStepsChart({ walking }: { walking: Walking }) {
                       <span className={styles.stepsBarValue} style={{ bottom: `calc(${height}% + 5px)` }}>
                         {point.steps.toLocaleString("ja-JP")}
                       </span>
-                      <span
-                        className={`${styles.stepsBar} ${yesterday ? styles.stepsBarYesterday : ""}`}
-                        style={{ height: `${height}%` }}
-                      />
+                      <Tooltip
+                        label={`${formatMonthDay(point.date)}（${weekdayLabel(point.date)}）${point.steps.toLocaleString("ja-JP")}歩`}
+                      >
+                        <span
+                          className={`${styles.stepsBar} ${yesterday ? styles.stepsBarYesterday : ""}`}
+                          style={{ height: `${height}%` }}
+                        />
+                      </Tooltip>
                     </>
                   )}
                   <span className={`${styles.stepsDayLabel} ${yesterday ? styles.stepsDayLabelYesterday : ""}`}>
@@ -749,15 +778,17 @@ export function Records({ data }: { data: MorningData }) {
     );
   }
   return (
-    <div className={styles.records}>
-      <SleepSection
-        sleep={data.sleep}
-        metrics={data.metrics}
-        weekly={data.weeklySleep}
-        today={data.today}
-      />
-      <WalkSection walking={data.walking} />
-    </div>
+    <MantineShell>
+      <div className={styles.records}>
+        <SleepSection
+          sleep={data.sleep}
+          metrics={data.metrics}
+          weekly={data.weeklySleep}
+          today={data.today}
+        />
+        <WalkSection walking={data.walking} />
+      </div>
+    </MantineShell>
   );
 }
 

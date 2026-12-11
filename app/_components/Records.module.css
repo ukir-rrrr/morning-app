@@ -1,6 +1,7 @@
 /*
- * Design C — 文字盤
- * 生成りの紙に、計器のような細い線。睡眠は時計の文字盤、歩数は物差しで読む。
+ * Design D — 文字盤 × Mantine
+ * 見た目は C（生成りの紙と計器の線）。切り替え・説明の開閉・ツールチップなど
+ * 触る部品だけ Mantine に任せる。
  */
 
 .records {
@@ -25,10 +26,39 @@
 .headingRow {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: 12px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--ink);
+}
+
+.headingGroup {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.segment {
+  padding: 2px;
+  border: 1px solid var(--line);
+  background: transparent;
+}
+
+.segmentIndicator {
+  background: var(--ink);
+  box-shadow: none;
+}
+
+.segmentLabel {
+  padding: 2px 12px;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--ink-soft);
+}
+
+.segmentLabel[data-active],
+.segmentLabel[data-active]:hover {
+  color: var(--paper);
 }
 
 .heading {
@@ -229,38 +259,56 @@
   border-radius: 50%;
 }
 
-/* ---- 3指標 ---- */
+/* ---- 3指標：押すと説明が開くタイル ---- */
 .sleepStats {
   margin-top: 18px;
 }
 
-.stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  border-top: 1px solid var(--ink);
-  border-bottom: 1px solid var(--line);
+.statTile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 10px 10px 8px;
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--ink);
+  background: #fbf9f4;
+  text-align: left;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
 }
 
-.stats > div {
-  padding: 12px 0 10px 12px;
+.statTile:is(button):hover {
+  background: #fff;
 }
 
-.stats > div:first-child {
-  padding-left: 0;
+.statTile[data-active] {
+  border-top-color: var(--ochre);
+  background: #fff;
 }
 
-.stats > div + div {
-  border-left: 1px solid var(--line);
-}
-
-.stats dt {
+.statLabel {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
   font-size: 10px;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   color: var(--ink-soft);
 }
 
-.stats dd {
-  position: relative;
+.statToggleIcon {
+  display: inline-block;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--ink-faint);
+  transition: transform 180ms ease;
+}
+
+.statToggleOpen {
+  transform: rotate(180deg);
+  color: var(--ochre);
 }
 
 .statValue {
@@ -305,56 +353,11 @@
   fill: var(--ochre);
 }
 
-.statToggle {
-  position: absolute;
-  top: -20px;
-  right: 8px;
-  display: inline-flex;
-  padding: 2px;
-  border: 0;
-  background: transparent;
-  color: var(--ink-faint);
-  cursor: pointer;
-  font: inherit;
-  font-size: 9px;
-  line-height: 1;
-}
-
-.statToggle:hover {
-  color: var(--ochre);
-}
-
-.statToggleIcon {
-  display: inline-block;
-  transition: transform 180ms ease;
-}
-
-.statToggleOpen {
-  transform: rotate(180deg);
-  color: var(--ochre);
-}
-
-.explanationShell {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    grid-template-rows 240ms ease,
-    opacity 180ms ease;
-}
-
-.explanationShellOpen {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-
-.explanationInner {
-  min-height: 0;
-  overflow: hidden;
-}
-
 .explanationText {
-  padding: 14px 0 4px;
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-left: 2px solid var(--ochre);
+  background: #fbf9f4;
   font-size: 12px;
   line-height: 1.85;
   color: var(--ink-soft);
@@ -370,7 +373,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .statToggleIcon,
-  .explanationShell {
+  .statTile {
     transition: none;
   }
 }
@@ -477,6 +480,10 @@
 }
 
 /* ---- 今週の睡眠：目次のような点線リーダー ---- */
+.weekly.block {
+  margin-top: 22px;
+}
+
 .weeklyHeadingRow {
   display: flex;
   flex-direction: column;
@@ -697,6 +704,22 @@
   position: relative;
   width: 2px;
   background: var(--stage-light);
+  cursor: default;
+}
+
+/* 細い線でもツールチップを出しやすいよう、当たり判定を左右に広げる */
+.stepsBar::after {
+  content: "";
+  position: absolute;
+  inset: -8px -12px 0;
+}
+
+.stepsBar:hover::before {
+  border-color: var(--navy);
+}
+
+.dialArc:hover {
+  stroke-width: 20;
 }
 
 .stepsBar::before {
