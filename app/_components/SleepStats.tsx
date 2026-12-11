@@ -1,5 +1,6 @@
 "use client";
 
+import { Collapse, SimpleGrid, UnstyledButton } from "@mantine/core";
 import { useId, useState, type ReactNode } from "react";
 import type { Hrv } from "@/lib/morning-data";
 import styles from "./Records.module.css";
@@ -50,16 +51,42 @@ function HrvValue({ hrv }: { hrv: Hrv }) {
   }
 }
 
+/** 直近の記録を細い線で。最後の点（この夜）だけ丸を打つ。 */
+function Sparkline({ values }: { values: readonly number[] }) {
+  if (values.length < 3) return null;
+  const width = 100;
+  const height = 22;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = max - min || 1;
+  const points = values.map((value, index) => ({
+    x: (index / (values.length - 1)) * (width - 4) + 2,
+    y: height - 3 - ((value - min) / range) * (height - 6),
+  }));
+  const last = points[points.length - 1];
+  return (
+    <svg className={styles.spark} viewBox={`0 0 ${width} ${height}`} aria-hidden>
+      <polyline
+        className={styles.sparkLine}
+        points={points.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" ")}
+      />
+      <circle className={styles.sparkDot} cx={last.x} cy={last.y} r={2.4} />
+    </svg>
+  );
+}
+
 export default function SleepStats({
   efficiency,
   hrv,
   restingHr,
   explanations,
+  trends,
 }: {
   readonly efficiency: number | null;
   readonly hrv: Hrv;
   readonly restingHr: number | null;
   readonly explanations: Readonly<Record<MetricKey, MetricExplanation | null>>;
+  readonly trends: Readonly<Record<MetricKey, readonly number[]>>;
 }) {
   const [openMetric, setOpenMetric] = useState<MetricKey | null>(null);
   const [lastMetric, setLastMetric] = useState<MetricKey>("efficiency");
@@ -103,55 +130,60 @@ export default function SleepStats({
 
   return (
     <div className={styles.sleepStats}>
-      <dl className={styles.stats}>
+      <SimpleGrid cols={3} spacing={6}>
         {metrics.map(({ key, label, value }) => {
           const explanation = explanations[key];
           const expanded = openMetric === key;
-          return (
-            <div key={key}>
-              <dt>{label}</dt>
-              <dd>
-                {value}
+          const body = (
+            <>
+              <span className={styles.statLabel}>
+                {label}
                 {explanation && (
-                  <button
-                    type="button"
-                    className={styles.statToggle}
-                    aria-expanded={expanded}
-                    aria-controls={explanationId}
-                    aria-label={`${label}の説明を${expanded ? "閉じる" : "開く"}`}
-                    onClick={() => {
-                      setLastMetric(key);
-                      setOpenMetric(expanded ? null : key);
-                    }}
+                  <span
+                    className={`${styles.statToggleIcon} ${expanded ? styles.statToggleOpen : ""}`}
+                    aria-hidden
                   >
-                    <span
-                      className={`${styles.statToggleIcon} ${expanded ? styles.statToggleOpen : ""}`}
-                      aria-hidden
-                    >
-                      ▼
-                    </span>
-                  </button>
+                    ⌄
+                  </span>
                 )}
-              </dd>
+              </span>
+              {value}
+              <Sparkline values={trends[key]} />
+            </>
+          );
+          return explanation ? (
+            <UnstyledButton
+              key={key}
+              className={styles.statTile}
+              data-active={expanded || undefined}
+              aria-expanded={expanded}
+              aria-controls={explanationId}
+              onClick={() => {
+                setLastMetric(key);
+                setOpenMetric(expanded ? null : key);
+              }}
+            >
+              {body}
+            </UnstyledButton>
+          ) : (
+            <div key={key} className={styles.statTile} role="group" aria-label={label}>
+              {body}
             </div>
           );
         })}
-      </dl>
-      <div
-        className={`${styles.explanationShell} ${isOpen ? styles.explanationShellOpen : ""}`}
-        aria-hidden={!isOpen}
-      >
-        <div className={styles.explanationInner} id={explanationId}>
+      </SimpleGrid>
+      <Collapse expanded={isOpen} transitionDuration={220}>
+        <div className={styles.explanationText} id={explanationId}>
           {shownExplanation && (
-            <div className={styles.explanationText}>
+            <>
               <p className={styles.explanationMeaning}>{shownExplanation.meaning}</p>
               {shownExplanation.daily.map((line) => (
                 <p key={line}>{line}</p>
               ))}
-            </div>
+            </>
           )}
         </div>
-      </div>
+      </Collapse>
     </div>
   );
 }
