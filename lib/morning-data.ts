@@ -86,6 +86,9 @@ export type WeeklySleep = {
   readonly analysis: readonly string[];
 };
 
+/** 昨日から、先週の同じ曜日までの8日分。 */
+const STEP_HISTORY_DAYS = 8;
+
 export type DailySteps = {
   readonly date: string;
   readonly steps: number | null;
@@ -484,7 +487,7 @@ async function walking(date: string): Promise<Walking> {
     }),
     db().execute({
       sql: "SELECT date, steps FROM daily_metrics WHERE date >= ? AND date <= ?",
-      args: [addDays(date, -6), date],
+      args: [addDays(date, -(STEP_HISTORY_DAYS - 1)), date],
     }),
   ]);
   const minutes: Record<WalkWindow, number | null> = { lunch: null, evening: null };
@@ -502,8 +505,8 @@ async function walking(date: string): Promise<Walking> {
       return day ? [[day, numberOrNull(row, "steps")] as const] : [];
     }),
   );
-  const week = Array.from({ length: 7 }, (_, index) => {
-    const day = addDays(date, index - 6);
+  const week = Array.from({ length: STEP_HISTORY_DAYS }, (_, index) => {
+    const day = addDays(date, index - (STEP_HISTORY_DAYS - 1));
     return { date: day, steps: stepsByDate.get(day) ?? null };
   });
   return { date, steps: stepsRow ? numberOrNull(stepsRow, "steps") : null, minutes, week };
