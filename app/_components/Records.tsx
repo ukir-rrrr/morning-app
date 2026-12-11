@@ -10,7 +10,22 @@ import {
   type WeeklySleep,
 } from "@/lib/morning-data";
 import { formatClock, formatMonthDay, userClock } from "@/lib/time";
+import {
+  Alert,
+  Badge,
+  ColorSwatch,
+  Group,
+  Paper,
+  ProgressRoot,
+  ProgressSection,
+  RingProgress,
+  SimpleGrid,
+  Title,
+  Tooltip,
+} from "@mantine/core";
+import MantineShell from "./MantineShell";
 import SleepStats, { type MetricExplanation } from "./SleepStats";
+import SleepTabs from "./SleepTabs";
 import styles from "./Records.module.css";
 
 function Missing({ label = "データなし" }: { label?: string }) {
@@ -36,33 +51,31 @@ function Duration({ minutes }: { minutes: number }) {
 }
 
 const STAGES = [
-  { key: "deep", label: "深い", className: styles.deep },
-  { key: "light", label: "浅い", className: styles.light },
-  { key: "rem", label: "レム", className: styles.rem },
+  { key: "deep", label: "深い", color: "#2d3f63" },
+  { key: "light", label: "浅い", color: "#7899b8" },
+  { key: "rem", label: "レム", color: "#bdd2e4" },
 ] as const;
 
 function StageBar({ stages }: { stages: NonNullable<SleepNight["stages"]> }) {
   const total = stages.light + stages.deep + stages.rem;
   return (
     <div className={styles.stages}>
-      <div className={styles.stageBar} role="img" aria-label="睡眠ステージの比率">
-        {STAGES.map(({ key, className }) => (
-          <span
-            key={key}
-            className={className}
-            style={{ flexGrow: stages[key] / total }}
-          />
+      <ProgressRoot size={12} radius="xl" aria-label="睡眠ステージの比率">
+        {STAGES.map(({ key, label, color }) => (
+          <Tooltip key={key} label={`${label} ${stages[key]}分（${Math.round((stages[key] / total) * 100)}%）`}>
+            <ProgressSection value={(stages[key] / total) * 100} color={color} />
+          </Tooltip>
         ))}
-      </div>
-      <ul className={styles.legend}>
-        {STAGES.map(({ key, label, className }) => (
-          <li key={key}>
-            <span className={`${styles.dot} ${className}`} aria-hidden />
+      </ProgressRoot>
+      <Group gap="lg" mt={12} className={styles.legend}>
+        {STAGES.map(({ key, label, color }) => (
+          <Group key={key} gap={6} wrap="nowrap">
+            <ColorSwatch color={color} size={10} withShadow={false} />
             {label}
             <span className={styles.legendValue}>{stages[key]}分</span>
-          </li>
+          </Group>
         ))}
-      </ul>
+      </Group>
     </div>
   );
 }
@@ -356,36 +369,38 @@ function WeeklySleepBlock({ weekly }: { weekly: WeeklySleep }) {
     },
   ];
   return (
-    <section className={styles.weekly} aria-label="今週の睡眠">
-      <div className={styles.weeklyHeadingRow}>
-        <h3 className={styles.weeklyHeading}>今週の睡眠</h3>
-        <p className={styles.weeklyPeriod}>
-          {formatMonthDay(weekly.startDate)}〜{formatMonthDay(weekly.endDate)}・{weekly.days}日分
-        </p>
-      </div>
-      <dl className={styles.weeklyStats}>
+    <div className={styles.weekly} aria-label="今週の睡眠">
+      <p className={styles.weeklyPeriod}>
+        {formatMonthDay(weekly.startDate)}〜{formatMonthDay(weekly.endDate)}・{weekly.days}日分の平均
+      </p>
+      <SimpleGrid cols={{ base: 2, xs: 4 }} spacing="xs" mt="sm">
         {stats.map(({ label, value }) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value ?? "—"}</dd>
+          <div key={label} className={styles.weeklyStat}>
+            <span>{label}</span>
+            <strong>{value ?? "—"}</strong>
           </div>
         ))}
-      </dl>
+      </SimpleGrid>
       {(weekly.longest || weekly.shortest) && (
-        <p className={styles.weeklyExtremes}>
-          {weekly.longest &&
-            `最長 ${formatMonthDay(weekly.longest.date)}・${formatSleepMinutes(weekly.longest.minutes)}`}
-          {weekly.longest && weekly.shortest && "　"}
-          {weekly.shortest &&
-            `最短 ${formatMonthDay(weekly.shortest.date)}・${formatSleepMinutes(weekly.shortest.minutes)}`}
-        </p>
+        <Group gap="xs" mt="md">
+          {weekly.longest && (
+            <Badge variant="light" color="ink" radius="sm" size="lg" className={styles.badge}>
+              最長 {formatMonthDay(weekly.longest.date)}・{formatSleepMinutes(weekly.longest.minutes)}
+            </Badge>
+          )}
+          {weekly.shortest && (
+            <Badge variant="light" color="clay" radius="sm" size="lg" className={styles.badge}>
+              最短 {formatMonthDay(weekly.shortest.date)}・{formatSleepMinutes(weekly.shortest.minutes)}
+            </Badge>
+          )}
+        </Group>
       )}
       <div className={styles.weeklyAnalysis}>
         {weekly.analysis.map((sentence) => (
           <p key={sentence}>{sentence}</p>
         ))}
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -402,10 +417,10 @@ function SleepSection({
 }) {
   if (!sleep) {
     return (
-      <section className={styles.section} aria-label="睡眠">
-        <h2 className={styles.heading}>睡眠</h2>
+      <Paper component="section" className={styles.card} aria-label="睡眠">
+        <Title order={2} className={styles.heading}>睡眠</Title>
         <p className={styles.empty}>睡眠の記録がまだありません</p>
-      </section>
+      </Paper>
     );
   }
   const range = sleepRange(sleep);
@@ -415,18 +430,20 @@ function SleepSection({
       : null;
   const spo2 = metrics?.spo2Avg ?? null;
 
-  return (
-    <section className={styles.section} aria-label="睡眠">
-      <div className={styles.headingRow}>
-        <h2 className={styles.heading}>睡眠</h2>
-        <p className={styles.headingMeta}>
-          {sleep.date !== today && (
-            <span className={styles.stale}>{formatMonthDay(sleep.date)}の記録</span>
-          )}
-          {range ?? <Missing label="時刻なし" />}
-        </p>
-      </div>
+  const header = (
+    <div>
+      <Title order={2} className={styles.heading}>睡眠</Title>
+      <p className={styles.headingMeta}>
+        {sleep.date !== today && (
+          <span className={styles.stale}>{formatMonthDay(sleep.date)}の記録</span>
+        )}
+        {range ?? <Missing label="時刻なし" />}
+      </p>
+    </div>
+  );
 
+  const night = (
+    <>
       {sleep.minutesAsleep !== null ? (
         <Duration minutes={sleep.minutesAsleep} />
       ) : (
@@ -442,9 +459,9 @@ function SleepSection({
       )}
 
       {spo2 !== null && spo2 < SPO2_WARNING_BELOW && (
-        <p className={styles.warning} role="note">
+        <Alert variant="light" color="clay" radius="md" mt="md" role="note">
           SpO2 平均 {spo2.toFixed(1)}%（{SPO2_WARNING_BELOW}% 未満）
-        </p>
+        </Alert>
       )}
 
       <SleepStats
@@ -458,29 +475,41 @@ function SleepSection({
         }}
       />
 
-      <StageGraph sleep={sleep} />
-      {weekly && <WeeklySleepBlock weekly={weekly} />}
-    </section>
+      <div className={styles.graphPanel}>
+        <p className={styles.panelLabel}>ステージの推移</p>
+        <StageGraph sleep={sleep} />
+      </div>
+    </>
+  );
+
+  return (
+    <Paper component="section" className={styles.card} aria-label="睡眠">
+      <SleepTabs
+        header={header}
+        night={night}
+        week={weekly ? <WeeklySleepBlock weekly={weekly} /> : null}
+      />
+    </Paper>
   );
 }
 
-function StepGoalProgress({ steps }: { steps: number | null }) {
-  if (steps === null) return null;
+function StepGoalRing({ steps }: { steps: number }) {
   const percent = Math.floor((steps * 100) / STEP_GOAL);
-  const width = Math.min((steps / STEP_GOAL) * 100, 100);
   return (
-    <div className={styles.stepsGoal}>
-      <div className={styles.stepsGoalBar} aria-hidden>
-        <span style={{ width: `${width}%` }} />
-      </div>
-      <p className={styles.stepsGoalNote}>
-        {`${percent}%（目標 ${STEP_GOAL.toLocaleString("ja-JP")}歩）・${
-          steps >= STEP_GOAL
-            ? "目標達成"
-            : `あと${(STEP_GOAL - steps).toLocaleString("ja-JP")}歩`
-        }`}
-      </p>
-    </div>
+    <RingProgress
+      size={128}
+      thickness={9}
+      roundCaps
+      rootColor="#ecebe6"
+      sections={[{ value: Math.min(percent, 100), color: steps >= STEP_GOAL ? "clay.6" : "ink.7" }]}
+      label={
+        <div className={styles.ringLabel}>
+          <strong>{percent}</strong>
+          <span>%</span>
+        </div>
+      }
+      aria-label={`目標の${percent}%`}
+    />
   );
 }
 
@@ -493,7 +522,7 @@ function WeeklyStepsChart({ walking }: { walking: Walking }) {
   const average = values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
   const max = values.length ? Math.max(...values, 1) : 1;
   return (
-    <div className={styles.stepsWeek}>
+    <div className={styles.graphPanel}>
       <div className={styles.stepsWeekHeadingRow}>
         <h3 className={styles.stepsWeekHeading}>1週間の歩数</h3>
         {average !== null && (
@@ -513,7 +542,9 @@ function WeeklyStepsChart({ walking }: { walking: Walking }) {
               <span
                 className={styles.stepsAverageLine}
                 style={{ bottom: `${Math.min((average / max) * 100, 100)}%` }}
-              />
+              >
+                <span>平均</span>
+              </span>
             )}
             {walking.week.map((point) => {
               const height = point.steps !== null ? Math.max((point.steps / max) * 100, point.steps > 0 ? 3 : 0) : 0;
@@ -525,10 +556,12 @@ function WeeklyStepsChart({ walking }: { walking: Walking }) {
                       <span className={styles.stepsBarValue} style={{ bottom: `calc(${height}% + 5px)` }}>
                         {point.steps.toLocaleString("ja-JP")}
                       </span>
-                      <span
-                        className={`${styles.stepsBar} ${yesterday ? styles.stepsBarYesterday : ""}`}
-                        style={{ height: `${height}%` }}
-                      />
+                      <Tooltip label={`${formatMonthDay(point.date)}（${weekdayLabel(point.date)}） ${point.steps.toLocaleString("ja-JP")}歩`}>
+                        <span
+                          className={`${styles.stepsBar} ${yesterday ? styles.stepsBarYesterday : ""}`}
+                          style={{ height: `${height}%` }}
+                        />
+                      </Tooltip>
                     </>
                   )}
                   <span className={`${styles.stepsDayLabel} ${yesterday ? styles.stepsDayLabelYesterday : ""}`}>
@@ -548,43 +581,58 @@ function WeeklyStepsChart({ walking }: { walking: Walking }) {
 
 function WalkSection({ walking }: { walking: Walking }) {
   const hasWalks = WALK_WINDOW_KEYS.some((key) => walking.minutes[key] !== null);
+  const steps = walking.steps;
   return (
-    <section className={`${styles.section} ${styles.walk}`} aria-label="歩行">
-      <div className={styles.walkMain}>
-        <h2 className={styles.heading}>歩行</h2>
-        {walking.steps !== null && (
-          <p className={styles.steps}>
-            {walking.steps.toLocaleString("ja-JP")}
-            <span className={styles.statUnit}>歩</span>
-            <span className={styles.stepsNote}>昨日</span>
-          </p>
-        )}
+    <Paper component="section" className={styles.card} aria-label="歩行">
+      <div className={styles.cardHeader}>
+        <Title order={2} className={styles.heading}>歩行</Title>
+        <Badge variant="outline" color="ink" radius="xl" size="sm" className={styles.badge}>
+          昨日
+        </Badge>
       </div>
-      <StepGoalProgress steps={walking.steps} />
+      {steps !== null ? (
+        <div className={styles.walkMain}>
+          <StepGoalRing steps={steps} />
+          <div>
+            <p className={styles.steps}>
+              {steps.toLocaleString("ja-JP")}
+              <span className={styles.statUnit}>歩</span>
+            </p>
+            <p className={styles.stepsGoalNote}>
+              目標 {STEP_GOAL.toLocaleString("ja-JP")}歩・
+              {steps >= STEP_GOAL
+                ? "達成"
+                : `あと${(STEP_GOAL - steps).toLocaleString("ja-JP")}歩`}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <p className={styles.empty}>昨日の歩数記録なし</p>
+      )}
       {hasWalks ? (
-        <ul className={styles.walkBreakdown}>
+        <SimpleGrid cols={2} spacing="xs" mt="lg">
           {WALK_WINDOW_KEYS.map((key) => {
             const minutes = walking.minutes[key];
             return (
-              <li key={key}>
-                <span className={styles.walkLabel}>{WALK_WINDOWS[key].label}</span>
+              <div key={key} className={styles.walkTile}>
+                <span className={styles.walkLabel}>{WALK_WINDOWS[key].label}のウォーキング</span>
                 {minutes !== null ? (
-                  <>
+                  <p className={styles.walkValue}>
                     {Math.round(minutes)}
                     <span className={styles.statUnit}>分</span>
-                  </>
+                  </p>
                 ) : (
                   <Missing label="—" />
                 )}
-              </li>
+              </div>
             );
           })}
-        </ul>
+        </SimpleGrid>
       ) : (
         <p className={styles.empty}>昨日のウォーキング記録なし</p>
       )}
       <WeeklyStepsChart walking={walking} />
-    </section>
+    </Paper>
   );
 }
 
@@ -592,7 +640,7 @@ export function Records({ data }: { data: MorningData }) {
   if (data.kind === "unavailable") {
     return (
       <div className={styles.records}>
-        <section className={styles.section}>
+        <section className={styles.card}>
           <p className={styles.empty}>
             {data.reason === "config"
               ? "データベースが設定されていません"
@@ -603,22 +651,24 @@ export function Records({ data }: { data: MorningData }) {
     );
   }
   return (
-    <div className={styles.records}>
-      <SleepSection
-        sleep={data.sleep}
-        metrics={data.metrics}
-        weekly={data.weeklySleep}
-        today={data.today}
-      />
-      <WalkSection walking={data.walking} />
-    </div>
+    <MantineShell>
+      <div className={styles.records}>
+        <SleepSection
+          sleep={data.sleep}
+          metrics={data.metrics}
+          weekly={data.weeklySleep}
+          today={data.today}
+        />
+        <WalkSection walking={data.walking} />
+      </div>
+    </MantineShell>
   );
 }
 
 export function RecordsSkeleton() {
   return (
     <div className={styles.records}>
-      <section className={styles.section} aria-busy>
+      <section className={styles.card} aria-busy>
         <h2 className={styles.heading}>睡眠</h2>
         <p className={styles.empty}>読み込み中…</p>
       </section>

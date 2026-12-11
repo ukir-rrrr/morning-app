@@ -1,25 +1,45 @@
-.section {
-  padding: 26px 24px 0;
+/*
+ * Design B — Mantine
+ * 生成りの地に白いカードを2枚。部品は Mantine、色と書体はアプリ既存の藍と明朝に合わせる。
+ */
+
+.records {
+  display: grid;
+  gap: 14px;
+  padding: 18px 14px 36px;
+  background: #f3f1ec;
 }
 
-.headingRow {
+.card {
+  padding: 22px 20px 24px;
+  border: 1px solid #e6e2d9;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow:
+    0 1px 0 rgba(27, 27, 27, 0.02),
+    0 10px 30px -18px rgba(45, 63, 99, 0.25);
+}
+
+.cardHeader {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: flex-start;
   gap: 12px;
 }
 
 .heading {
   font-family: var(--font-mincho);
   font-weight: 600;
-  font-size: 17px;
-  letter-spacing: 0.18em;
+  font-size: 18px;
+  letter-spacing: 0.2em;
+  line-height: 1.4;
 }
 
 .headingMeta {
   display: flex;
   gap: 10px;
   align-items: baseline;
+  margin-top: 2px;
   font-size: 13px;
   letter-spacing: 0.04em;
   color: var(--ink-soft);
@@ -31,66 +51,37 @@
   color: var(--accent-warn);
 }
 
+.badge {
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+}
+
 .hero {
-  margin-top: 10px;
+  margin-top: 18px;
   font-family: var(--font-mincho);
   font-size: 64px;
   line-height: 1;
   letter-spacing: -0.02em;
   font-feature-settings: "palt";
+  color: #18223a;
 }
 
 .heroUnit {
-  font-size: 20px;
+  font-size: 19px;
   letter-spacing: 0.04em;
   margin: 0 0.25em 0 0.12em;
-}
-
-.stages {
-  margin-top: 18px;
-}
-
-.stageBar {
-  display: flex;
-  height: 8px;
-  gap: 2px;
-}
-
-.stageBar > span {
-  flex-basis: 0;
-}
-
-.deep {
-  background: #2d3f63;
-}
-
-.light {
-  background: #7899b8;
-}
-
-.rem {
-  background: #bdd2e4;
-}
-
-.legend {
-  list-style: none;
-  display: flex;
-  gap: 18px;
-  margin-top: 10px;
-  font-size: 12px;
   color: var(--ink-soft);
 }
 
-.legend li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.stages {
+  margin-top: 20px;
 }
 
-.dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
+.legend {
+  font-size: 12px;
+  color: var(--ink-soft);
 }
 
 .legendValue {
@@ -98,57 +89,87 @@
   font-variant-numeric: tabular-nums;
 }
 
-.statToggle {
-  display: inline-flex;
-  align-items: center;
-  margin-top: 4px;
-  padding: 2px 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink-faint);
-  cursor: pointer;
-  font: inherit;
-  font-size: 10px;
-  line-height: 1;
+/* 3指標のタイル */
+.stats {
+  margin-top: 20px;
 }
 
-.statToggle:hover {
+.statTile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 12px 12px 14px;
+  border-radius: 14px;
+  background: #f6f5f1;
+  text-align: left;
+  transition:
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.statTile:is(button):hover {
+  background: #eef1f7;
+}
+
+.statTile[data-active] {
+  background: #eef1f7;
+  box-shadow: inset 0 0 0 1px #9cb5d0;
+}
+
+.statLabel {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  font-size: 11px;
+  letter-spacing: 0.1em;
   color: var(--ink-soft);
 }
 
 .statToggleIcon {
   display: inline-block;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--ink-faint);
   transition: transform 180ms ease;
 }
 
 .statToggleOpen {
   transform: rotate(180deg);
+  color: #2d3f63;
 }
 
-.explanationShell {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    grid-template-rows 240ms ease,
-    opacity 180ms ease;
+.statValue {
+  margin-top: 8px;
+  font-family: var(--font-mincho);
+  font-size: 26px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: #18223a;
 }
 
-.explanationShellOpen {
-  grid-template-rows: 1fr;
-  opacity: 1;
+.statUnit {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  margin-left: 3px;
+  color: var(--ink-soft);
 }
 
-.explanationInner {
-  min-height: 0;
-  overflow: hidden;
+.statNote {
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--ink-soft);
 }
 
 .explanationText {
-  padding-top: 14px;
+  margin-top: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #eef1f7;
   font-size: 12px;
-  line-height: 1.8;
-  color: var(--ink-soft);
+  line-height: 1.85;
+  color: #45628a;
 }
 
 .explanationText p + p {
@@ -156,31 +177,41 @@
 }
 
 .explanationMeaning {
-  color: var(--ink);
+  color: #18223a;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .statToggleIcon,
-  .explanationShell {
+  .statTile {
     transition: none;
   }
 }
 
-.stageGraph {
-  margin-top: 18px;
+/* 内側のパネル（ステージ推移・1週間の歩数） */
+.graphPanel {
+  margin-top: 16px;
+  padding: 16px 14px 12px;
+  border: 1px solid #eeebe4;
+  border-radius: 16px;
+}
+
+.panelLabel {
+  margin-bottom: 12px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--ink-soft);
 }
 
 .stageGraphBody {
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr);
+  grid-template-columns: 34px minmax(0, 1fr);
   align-items: stretch;
 }
 
 .stageLabels {
   position: relative;
   color: var(--ink-soft);
-  font-size: 11px;
-  letter-spacing: 0.04em;
+  font-size: 10px;
 }
 
 .stageLabels span {
@@ -198,18 +229,17 @@
 }
 
 .stageGrid {
-  stroke: #e6e1da;
+  stroke: #efece6;
   stroke-width: 1;
 }
 
 .stageConnector {
-  stroke: #9aa7b5;
-  stroke-width: 1.5;
-  opacity: 0.55;
+  stroke: #c8d0da;
+  stroke-width: 1.2;
 }
 
 .stageSegment {
-  stroke-width: 9;
+  stroke-width: 10;
   stroke-linecap: round;
 }
 
@@ -232,173 +262,128 @@
 .stageTimes {
   display: flex;
   justify-content: space-between;
-  margin-top: 4px;
-  margin-left: 42px;
+  margin-top: 6px;
+  margin-left: 34px;
   padding: 0 1.25%;
   font-size: 11px;
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
 
-
+/* 今週の睡眠（タブの中身） */
 .weekly {
-  margin-top: 28px;
-  padding-top: 18px;
-  border-top: 1px solid var(--rule);
-}
-
-.weeklyHeadingRow {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-}
-
-.weeklyHeading {
-  font-family: var(--font-mincho);
-  font-size: 16px;
-  letter-spacing: 0.12em;
+  margin-top: 18px;
 }
 
 .weeklyPeriod {
-  font-size: 11px;
-  color: var(--ink-soft);
-  font-variant-numeric: tabular-nums;
-}
-
-.weeklyStats {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  margin-top: 14px;
-  border-top: 1px solid var(--rule);
-}
-
-.weeklyStats > div {
-  padding: 10px 10px 10px 0;
-  border-bottom: 1px solid var(--rule);
-}
-
-.weeklyStats dt {
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  color: var(--ink-soft);
-}
-
-.weeklyStats dd {
-  margin-top: 3px;
-  font-family: var(--font-mincho);
-  font-size: 20px;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-}
-
-.weeklyExtremes {
-  margin-top: 12px;
   font-size: 12px;
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
 
+.weeklyStat {
+  padding: 12px 12px 14px;
+  border-radius: 14px;
+  background: #f6f5f1;
+}
+
+.weeklyStat span {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--ink-soft);
+}
+
+.weeklyStat strong {
+  display: block;
+  margin-top: 6px;
+  font-family: var(--font-mincho);
+  font-weight: 400;
+  font-size: 20px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: #18223a;
+}
+
 .weeklyAnalysis {
-  margin-top: 14px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #eeebe4;
   font-size: 13px;
   line-height: 1.9;
-  color: var(--ink-soft);
+  color: #3d3d3d;
 }
 
 .weeklyAnalysis p + p {
   margin-top: 4px;
 }
 
-.warning {
-  margin-top: 16px;
-  padding: 8px 12px;
-  border: 1px solid var(--accent-warn);
-  color: var(--accent-warn);
-  font-size: 12px;
-  letter-spacing: 0.04em;
+/* ---- 歩行 ---- */
+.walkMain {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 14px;
 }
 
-.stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  margin-top: 20px;
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
+.ringLabel {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: #18223a;
 }
 
-.stats > div {
-  padding: 12px 0 12px 12px;
+.ringLabel strong {
+  font-family: var(--font-mincho);
+  font-weight: 400;
+  font-size: 28px;
 }
 
-.stats > div:first-child {
-  padding-left: 0;
-}
-
-.stats > div + div {
-  border-left: 1px solid var(--rule);
-}
-
-.stats dt {
+.ringLabel span {
+  margin-left: 1px;
   font-size: 11px;
-  letter-spacing: 0.12em;
   color: var(--ink-soft);
 }
 
-.statValue {
-  margin-top: 4px;
+.steps {
+  font-family: var(--font-mincho);
+  font-size: 44px;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: #18223a;
+}
+
+.steps .statUnit {
+  font-size: 14px;
+  margin-left: 5px;
+}
+
+.stepsGoalNote {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.walkTile {
+  padding: 12px 14px 14px;
+  border-radius: 14px;
+  background: #f6f5f1;
+}
+
+.walkLabel {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+}
+
+.walkValue {
+  margin-top: 6px;
   font-family: var(--font-mincho);
   font-size: 26px;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
-}
-
-.statUnit {
-  font-family: var(--font-sans);
-  font-size: 11px;
-  margin-left: 2px;
-  color: var(--ink-soft);
-}
-
-.statNote {
-  margin-top: 2px;
-  font-size: 10px;
-  color: var(--ink-soft);
-}
-
-.walk {
-  padding-top: 20px;
-  padding-bottom: 28px;
-}
-
-.stepsGoal {
-  margin-top: 7px;
-  max-width: 220px;
-}
-
-.stepsGoalBar {
-  height: 3px;
-  background: var(--rule);
-  overflow: hidden;
-}
-
-.stepsGoalBar span {
-  display: block;
-  height: 100%;
-  background: #2d3f63;
-}
-
-.stepsGoalNote {
-  margin-top: 5px;
-  font-size: 10px;
-  color: var(--ink-soft);
-  font-variant-numeric: tabular-nums;
-}
-
-.stepsWeek {
-  margin-top: 24px;
-  padding-top: 15px;
-  border-top: 1px solid var(--rule);
 }
 
 .stepsWeekHeadingRow {
@@ -409,13 +394,14 @@
 }
 
 .stepsWeekHeading {
-  font-family: var(--font-mincho);
-  font-size: 15px;
-  letter-spacing: 0.1em;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  color: var(--ink-soft);
 }
 
 .stepsWeekAverage {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
@@ -424,10 +410,10 @@
   position: relative;
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  height: 122px;
-  margin-top: 12px;
-  margin-bottom: 22px;
-  border-bottom: 1px solid var(--rule);
+  height: 140px;
+  margin-top: 26px;
+  margin-bottom: 26px;
+  border-bottom: 1px solid #e6e2d9;
 }
 
 .stepsDay {
@@ -439,13 +425,21 @@
 }
 
 .stepsBar {
-  width: 16px;
+  width: 52%;
+  max-width: 28px;
   min-height: 0;
-  border-radius: 3px 3px 0 0;
-  background: #7899b8;
+  border-radius: 8px 8px 3px 3px;
+  background: #dce3ef;
+  cursor: default;
+  transition: background-color 140ms ease;
 }
 
-.stepsBarYesterday {
+.stepsBar:hover {
+  background: #9cb5d0;
+}
+
+.stepsBarYesterday,
+.stepsBarYesterday:hover {
   background: #2d3f63;
 }
 
@@ -462,14 +456,14 @@
 
 .stepsDayLabel {
   position: absolute;
-  bottom: -17px;
-  font-size: 10px;
+  bottom: -19px;
+  font-size: 11px;
   line-height: 1;
   color: var(--ink-soft);
 }
 
 .stepsDayLabelYesterday {
-  color: var(--ink);
+  color: #2d3f63;
   font-weight: 600;
 }
 
@@ -477,44 +471,17 @@
   position: absolute;
   left: 0;
   right: 0;
-  border-top: 1px dashed #9aa7b5;
-  opacity: 0.8;
+  border-top: 1px dashed #9cb5d0;
   pointer-events: none;
 }
 
-.walkMain {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-}
-
-.steps {
-  font-family: var(--font-mincho);
-  font-size: 24px;
-  font-variant-numeric: tabular-nums;
-}
-
-.stepsNote {
-  font-family: var(--font-sans);
-  font-size: 10px;
-  margin-left: 6px;
-  color: var(--ink-soft);
-}
-
-.walkBreakdown {
-  list-style: none;
-  display: flex;
-  gap: 16px;
-  font-family: var(--font-mincho);
-  font-size: 18px;
-  font-variant-numeric: tabular-nums;
-}
-
-.walkLabel {
-  font-family: var(--font-sans);
-  font-size: 11px;
-  margin-right: 5px;
-  color: var(--ink-soft);
+.stepsAverageLine span {
+  position: absolute;
+  left: 0;
+  top: -15px;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: #5b7ca2;
 }
 
 .missing {
@@ -530,71 +497,58 @@
   color: var(--ink-faint);
 }
 
-/* ---- Tablet (431px – 1023px): same structure, roomier margins ---- */
+/* ---- Tablet ---- */
 @media (min-width: 431px) {
-  .section {
-    padding: 34px var(--gutter) 0;
+  .records {
+    gap: 18px;
+    padding: 24px var(--gutter) 48px;
   }
 
-  .heading {
-    font-size: 18px;
+  .card {
+    padding: 28px 28px 30px;
   }
 
   .hero {
-    font-size: 76px;
-  }
-
-  .heroUnit {
-    font-size: 22px;
+    font-size: 80px;
   }
 
   .statValue {
     font-size: 30px;
   }
 
-  .walk {
-    padding-top: 26px;
-    padding-bottom: 40px;
+  .steps {
+    font-size: 56px;
   }
 }
 
-/* ---- Desktop (1024px+): sleep and walking side by side ---- */
+/* ---- Desktop ---- */
 @media (min-width: 1024px) {
   .records {
-    display: grid;
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    padding: 56px var(--gutter) 88px;
+    align-items: start;
+    gap: 24px;
+    padding: 40px var(--gutter) 80px;
   }
 
   .records > :only-child {
     grid-column: 1 / -1;
   }
 
-  .section {
-    padding: 0;
-  }
-
-  .records > .section + .section {
-    margin-left: 56px;
-    padding-left: 56px;
-    border-left: 1px solid var(--rule);
+  .card {
+    padding: 36px 36px 38px;
+    border-radius: 28px;
   }
 
   .heading {
     font-size: 20px;
-    letter-spacing: 0.22em;
   }
 
   .headingMeta {
     font-size: 14px;
   }
 
-  .stale {
-    font-size: 12px;
-  }
-
   .hero {
-    margin-top: 18px;
+    margin-top: 24px;
     font-size: 104px;
   }
 
@@ -606,68 +560,19 @@
     margin-top: 28px;
   }
 
-  .stageBar {
-    height: 10px;
-  }
-
   .legend {
-    gap: 24px;
-    margin-top: 12px;
-    font-size: 13px;
-  }
-
-  .explanationText {
-    padding-top: 18px;
-    font-size: 13px;
-  }
-
-  .stageGraph {
-    margin-top: 24px;
-  }
-
-  .stageTimes {
-    font-size: 12px;
-  }
-
-  .weekly {
-    margin-top: 34px;
-    padding-top: 22px;
-  }
-
-  .weeklyHeading {
-    font-size: 18px;
-  }
-
-  .weeklyPeriod {
-    font-size: 12px;
-  }
-
-  .weeklyStats {
-    grid-template-columns: repeat(4, 1fr);
-  }
-
-  .weeklyStats dd {
-    font-size: 22px;
-  }
-
-  .weeklyAnalysis {
-    font-size: 14px;
-  }
-
-  .warning {
-    margin-top: 22px;
     font-size: 13px;
   }
 
   .stats {
-    margin-top: 32px;
+    margin-top: 28px;
   }
 
-  .stats > div {
-    padding: 18px 0 18px 20px;
+  .statTile {
+    padding: 16px 18px 18px;
   }
 
-  .stats dt {
+  .statLabel {
     font-size: 12px;
   }
 
@@ -675,59 +580,37 @@
     font-size: 36px;
   }
 
-  .statUnit {
-    font-size: 12px;
+  .explanationText {
+    font-size: 13px;
   }
 
-  .statNote {
-    font-size: 11px;
+  .graphPanel {
+    margin-top: 20px;
+    padding: 20px 20px 14px;
   }
 
-  /* Walking becomes a column of its own: heading, steps, then the breakdown. */
-  .walk {
-    flex-direction: column;
-    justify-content: flex-start;
-    align-items: stretch;
-    gap: 0;
-    padding: 0;
+  .weeklyStat strong {
+    font-size: 24px;
+  }
+
+  .weeklyAnalysis {
+    font-size: 14px;
   }
 
   .walkMain {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
+    gap: 26px;
+    margin-top: 24px;
   }
 
   .steps {
-    margin-top: 18px;
-    font-size: 72px;
-    line-height: 1;
-    letter-spacing: -0.01em;
+    font-size: 64px;
   }
 
-  .steps .statUnit {
-    font-size: 16px;
-    margin-left: 6px;
+  .walkValue {
+    font-size: 32px;
   }
 
-  .stepsNote {
-    font-size: 12px;
-  }
-
-  .walkBreakdown {
-    margin-top: 32px;
-    padding-top: 18px;
-    border-top: 1px solid var(--rule);
-    gap: 40px;
-    font-size: 30px;
-  }
-
-  .walkLabel {
-    font-size: 12px;
-    margin-right: 8px;
-  }
-
-  .empty {
-    font-size: 13px;
+  .stepsChart {
+    height: 180px;
   }
 }

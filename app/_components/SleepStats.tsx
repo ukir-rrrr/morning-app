@@ -1,5 +1,6 @@
 "use client";
 
+import { Collapse, SimpleGrid, UnstyledButton } from "@mantine/core";
 import { useId, useState, type ReactNode } from "react";
 import type { Hrv } from "@/lib/morning-data";
 import styles from "./Records.module.css";
@@ -103,55 +104,60 @@ export default function SleepStats({
 
   return (
     <div className={styles.sleepStats}>
-      <dl className={styles.stats}>
+      <SimpleGrid cols={3} spacing="xs" className={styles.stats}>
         {metrics.map(({ key, label, value }) => {
           const explanation = explanations[key];
           const expanded = openMetric === key;
-          return (
-            <div key={key}>
-              <dt>{label}</dt>
-              <dd>
-                {value}
+          const body = (
+            <>
+              <span className={styles.statLabel}>
+                {label}
                 {explanation && (
-                  <button
-                    type="button"
-                    className={styles.statToggle}
-                    aria-expanded={expanded}
-                    aria-controls={explanationId}
-                    aria-label={`${label}の説明を${expanded ? "閉じる" : "開く"}`}
-                    onClick={() => {
-                      setLastMetric(key);
-                      setOpenMetric(expanded ? null : key);
-                    }}
+                  <span
+                    className={`${styles.statToggleIcon} ${expanded ? styles.statToggleOpen : ""}`}
+                    aria-hidden
                   >
-                    <span
-                      className={`${styles.statToggleIcon} ${expanded ? styles.statToggleOpen : ""}`}
-                      aria-hidden
-                    >
-                      ▼
-                    </span>
-                  </button>
+                    ⌄
+                  </span>
                 )}
-              </dd>
+              </span>
+              {value}
+            </>
+          );
+          return explanation ? (
+            <UnstyledButton
+              key={key}
+              className={styles.statTile}
+              data-active={expanded || undefined}
+              aria-expanded={expanded}
+              aria-controls={explanationId}
+              aria-label={`${label}の説明を${expanded ? "閉じる" : "開く"}`}
+              onClick={() => {
+                setLastMetric(key);
+                setOpenMetric(expanded ? null : key);
+              }}
+            >
+              {body}
+            </UnstyledButton>
+          ) : (
+            <div key={key} className={styles.statTile}>
+              {body}
             </div>
           );
         })}
-      </dl>
-      <div
-        className={`${styles.explanationShell} ${isOpen ? styles.explanationShellOpen : ""}`}
-        aria-hidden={!isOpen}
-      >
-        <div className={styles.explanationInner} id={explanationId}>
+      </SimpleGrid>
+      <Collapse expanded={isOpen} transitionDuration={220}>
+        <div className={styles.explanationText} id={explanationId}>
           {shownExplanation && (
-            <div className={styles.explanationText}>
+            <>
               <p className={styles.explanationMeaning}>{shownExplanation.meaning}</p>
               {shownExplanation.daily.map((line) => (
                 <p key={line}>{line}</p>
               ))}
-            </div>
+            </>
           )}
         </div>
-      </div>
+      </Collapse>
     </div>
   );
 }
